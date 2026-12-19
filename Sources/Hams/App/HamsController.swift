@@ -38,7 +38,7 @@ final class HamsController {
     // Window navigation
     /// Remembered across launches so Hams reopens on the last note.
     var selectedSessionID: UUID? = UserDefaults.standard.string(forKey: "selectedSessionID").flatMap(UUID.init) {
-        didSet { UserDefaults.standard.set(selectedSessionID?.uuidString, forKey: "selectedSessionID") }
+        didSet { if !Demo.isOn { UserDefaults.standard.set(selectedSessionID?.uuidString, forKey: "selectedSessionID") } }
     }
     var openWindowAction: OpenWindowAction?
 
@@ -67,12 +67,13 @@ final class HamsController {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Hams", isDirectory: true)
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        let config = ModelConfiguration(url: support.appendingPathComponent("Hams.store"))
+        let config = ModelConfiguration(url: Demo.isOn ? Demo.storeURL : support.appendingPathComponent("Hams.store"))
         do {
             container = try ModelContainer(for: Session.self, configurations: config)
         } catch {
             fatalError("Hams could not open its database: \(error)")
         }
+        if Demo.isOn { Demo.seed(container.mainContext) }
     }
 
     func boot() {

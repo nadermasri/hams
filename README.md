@@ -4,67 +4,97 @@
 
 # Hams
 
-**Your quiet note-taker for classes and calls, with an interview copilot.**
+**The quiet AI note-taker for classes, calls and interviews.**
 
-Hams listens, you type a few keywords, and when you stop it writes the full notes, a summary and flashcards.
-In interviews it can show short answers in a small overlay that's hidden from screen sharing.
+Hams listens while you type a few keywords. When you stop, it writes clean notes,<br>
+a summary and flashcards. In interviews, it whispers short answers in an overlay nobody else sees.
 
-*Hams (همس) means "whisper" in Arabic.*
-
-[![macOS 26+](https://img.shields.io/badge/macOS-26%2B-black?logo=apple)](#install)
+[![macOS 26+](https://img.shields.io/badge/macOS-26%2B-black?logo=apple)](#-install)
+[![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%2B-555)](#-requirements)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-2dd4bf)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/nadermasri/hams?color=60a5fa)](https://github.com/nadermasri/hams/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/nadermasri/hams?color=60a5fa&label=download)](https://github.com/nadermasri/hams/releases/latest)
+
+[**Download**](https://github.com/nadermasri/hams/releases/latest) · [Install](#-install) · [Features](#-features) · [How to use](#-how-to-use) · [FAQ](#-faq)
+
+<img src="docs/images/notes.png" width="880" alt="Hams showing enhanced lecture notes">
 
 </div>
 
-## Features
+---
+
+## ✨ Features
 
 ### 📝 Notes that write themselves
-Make a note, press **Record**, and type rough notes while Hams listens. When you stop, Hams combines your notes with the transcript into clean, structured notes. You choose the template: Lecture, Meeting, 1:1, Interview or Study guide. Notes appear as they're written.
+Press **Record** and type rough notes while Hams listens. When you stop, it turns your notes and the transcript into clean, structured notes, with a summary, key points and action items.
 
-- **Classes** in the room (microphone) or **online calls and classes** (Zoom, Meet, Teams audio).
-- **Bookmarks**: press ★ or **⌥⇧B** when something matters, and the AI gives that moment extra weight.
-- **Folders per course**, search, and **chat with any note** or with all of them.
-- Transcription runs **on your Mac** in English or French.
+- Works for **classes in the room** (your microphone) and **online calls or classes** (Zoom, Meet, Teams, Webex).
+- Pick a template: **Lecture**, **Meeting**, **1:1**, **Interview** or **Study guide**.
+- **Bookmark** important moments with ★ or **⌥⇧B**, and they get extra weight in the notes.
+- Organize with **folders per course**, search everything, and **ask questions** about one note or all of them.
+- Transcription runs **on your Mac** in **English and French**.
+
+<img src="docs/images/home.png" width="880" alt="Hams home screen with quick start actions">
 
 ### 🎓 Study tools
-- **Flashcards** for every class, and **Quiz me** with a score.
-- **Course study guide**: one guide built from every class in a folder, made for exams.
+- **Flashcards** are made for every class automatically.
+- **Quiz me** shows one card at a time and gives you a score at the end.
+- **Course study guide**: select a course folder and get one guide built from every class, ready for exam week.
 - Export to **PDF**, **Markdown** or **Anki**.
 
+<p align="center">
+  <img src="docs/images/flashcards.png" width="560" alt="Flashcards">
+  <img src="docs/images/quiz.png" width="300" alt="Quiz mode">
+</p>
+
 ### 💬 Interview copilot
-- Hears the interviewer's question and shows a short answer in a floating overlay.
-- The overlay is **hidden from screen sharing**. **⌥⇧H** hides it, **⌥⇧Space** answers now.
-- Uses your resume and the job description (Settings › Profile).
-- **Practice mode** (⇧⌘P): Hams asks questions out loud, you answer by speaking, and it scores your answer and suggests a stronger one.
+- Hears the interviewer's question and shows a **short answer** in a small floating overlay.
+- The overlay is **hidden from screen sharing and recordings**. **⌥⇧H** hides it instantly.
+- Uses **your resume and the job description** to tailor answers.
+- **Practice mode**: Hams asks you questions out loud, you answer by speaking, and it scores your answer and suggests a stronger one.
 
-### 🔒 Private and free to run
-- Uses **your own Claude or ChatGPT subscription** through Claude Code or Codex. No API key or extra cost (an API key also works).
-- Everything is stored **on your Mac**. Only text goes to the AI.
-- **Updates itself** when a new version comes out.
+### 🔒 Private, and no extra cost
+- Uses **your own Claude or ChatGPT subscription**. No API key, no extra bill.
+- Your notes and recordings **stay on your Mac**. Only text is sent to the AI you choose.
+- **Updates itself** when a new version is released.
 
-## Install
+---
 
-### Homebrew
+## 📋 Requirements
+
+| | |
+|---|---|
+| **Mac** | Apple Silicon (M1 or newer) |
+| **macOS** | 26 Tahoe or newer |
+| **AI** | One of: a **Claude** Pro/Max plan, a **ChatGPT** Plus/Pro plan, or an Anthropic / OpenAI API key |
+
+---
+
+## 📥 Install
+
+### Option 1: Homebrew (recommended)
+
+If you have [Homebrew](https://brew.sh), run:
 
 ```bash
 brew install --cask nadermasri/hams/hams
 ```
 
-### Or download
+### Option 2: Download
 
-1. Download **Hams-x.y.z.zip** from the [latest release](https://github.com/nadermasri/hams/releases/latest).
-2. Unzip it and drag **Hams** into your **Applications** folder.
-3. Open it (see the next section the first time).
+1. Go to the [**latest release**](https://github.com/nadermasri/hams/releases/latest).
+2. Download **`Hams-x.y.z.zip`** under *Assets*.
+3. Double-click the zip to unzip it.
+4. Drag **Hams** into your **Applications** folder.
 
-### First launch
+### Opening Hams for the first time
 
-Hams is free and open source and isn't notarized by Apple, so the first time you open it macOS says **"Apple could not verify Hams…"**. To open it:
+Hams is free and open source, but it isn't notarized by Apple, so the first time you open it macOS shows **"Apple could not verify Hams is free of malware"**. That's expected. To open it:
 
-1. Click **Done**.
-2. Open **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to Hams.
+1. Click **Done** on the warning.
+2. Open **System Settings → Privacy & Security**.
+3. Scroll down and click **Open Anyway** next to Hams, then confirm.
 
-You only do this once. Updates install from inside the app.
+You only do this once. Later updates open normally.
 
 <details>
 <summary>Prefer the Terminal?</summary>
@@ -75,29 +105,131 @@ xattr -dr com.apple.quarantine /Applications/Hams.app
 
 </details>
 
-### Set up
+---
 
-A welcome guide walks you through everything on first launch (Help › Welcome Guide reopens it):
+## 🚀 Setup (about 2 minutes)
 
-| Step | Why |
+A welcome guide walks you through these steps the first time you open Hams. You can reopen it any time from **Help → Welcome Guide**.
+
+### 1. Connect your AI
+
+Hams talks to Claude or ChatGPT through their official command-line apps, so it uses the plan you already pay for.
+
+**Claude (recommended)**: install Claude Code, then sign in once:
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+```bash
+claude
+```
+
+Inside Claude, type `/login` and sign in with your Claude account. Then close it.
+
+**ChatGPT**: install the [Codex CLI](https://github.com/openai/codex) and run `codex login`.
+
+**API key**: paste an Anthropic or OpenAI key in **Settings → AI**. It's stored in your Mac's Keychain.
+
+Press **Test connection** in the welcome guide (or Settings → AI) to make sure it works.
+
+### 2. Allow permissions
+
+| Permission | Why Hams needs it |
 |---|---|
-| **Connect your AI** | Install [Claude Code](https://claude.ai/code) and sign in once (`claude`, then `/login`), or Codex with `codex login` |
-| **Microphone** | Hears you and in-person classes |
-| **Screen & System Audio Recording** *(optional)* | Hears the other side of online calls. Hams never records your screen |
-| **Speech model** | A one-time download from Apple, so transcription works offline |
+| **Microphone** | To hear you and in-person classes |
+| **Screen & System Audio Recording** *(optional)* | To hear the other side of online calls. Hams never records your screen |
 
-The Home screen (⇧⌘H) shows a checklist until everything is ready.
+### 3. Download the speech model
 
-## Using Hams
+Pick your language (English or French) and Hams downloads Apple's on-device speech model once. After that, transcription works offline.
 
-- **⌘N** new note · **⌘R** record / stop · **⌘E** enhance notes · **⇧⌘P** practice interview · **⇧⌘H** home
-- **⌥⇧B** bookmark · **⌥⇧Space** copilot answer · **⌥⇧H** show / hide the copilot overlay (these work from any app)
-- The **menu bar icon** starts call notes, class notes or the copilot without opening the window.
-- When a call starts in Zoom, Meet, Teams or FaceTime, Hams offers to take notes.
+The **Home** screen shows a checklist until everything is ready.
 
-Tip: wear headphones on calls so the mic doesn't pick up the other side too.
+---
 
-## Build from source
+## 🎯 How to use
+
+### Take notes in class
+1. Press **⌘N** for a new note, or click **Class notes** on the Home screen.
+2. Choose a folder for the course (e.g. *BIO 201*).
+3. Press **Record** and type keywords as the class goes.
+4. Press **Stop**. Your full notes, summary and flashcards appear in a few seconds.
+
+### Take notes on a call
+Click **Online call or class**. Hams hears both you and the other people. When a Zoom, Meet or Teams call starts, Hams can also offer to start for you.
+
+### Study for an exam
+Open the **Flashcards** tab and press **Quiz me**, or select a course folder and press **Course study guide**.
+
+### Get help in an interview
+Add your resume and the job description in **Settings → Profile**, then start **Interview copilot** from the Home screen or the menu bar. Answers appear in the overlay as questions are asked. Rehearse beforehand with **Practice interview** (**⇧⌘P**).
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| **⌘N** | New note |
+| **⌘R** | Record / stop |
+| **⌘E** | Enhance notes again |
+| **⇧⌘H** | Home |
+| **⇧⌘P** | Practice interview |
+| **⌥⇧B** | Bookmark this moment *(works in any app)* |
+| **⌥⇧Space** | Copilot: answer now *(works in any app)* |
+| **⌥⇧H** | Copilot: show / hide the overlay *(works in any app)* |
+
+> 💡 **Tip:** on calls, wear headphones so your microphone doesn't pick up the other side twice.
+
+---
+
+## 🔄 Updates
+
+Hams checks for new versions automatically and asks before installing. You can also choose **Hams → Check for Updates…**.
+With Homebrew, `brew upgrade --cask hams` works too.
+
+---
+
+## ❓ FAQ
+
+<details>
+<summary><b>Does it cost anything?</b></summary>
+
+Hams is free. It uses the Claude or ChatGPT subscription you already have, so there's no extra cost. With an API key you pay your provider for what you use.
+</details>
+
+<details>
+<summary><b>Where are my notes stored?</b></summary>
+
+Only on your Mac, in `~/Library/Application Support/Hams`. Audio is transcribed on your Mac and is not saved. Only the text of your notes and transcript is sent to the AI to write the notes.
+</details>
+
+<details>
+<summary><b>It says "not signed in" or the AI test fails.</b></summary>
+
+Open Terminal, run `claude`, type `/login` and sign in again. Then press **Test connection** in Settings → AI.
+</details>
+
+<details>
+<summary><b>It doesn't hear the other side of my call.</b></summary>
+
+Turn on Hams in **System Settings → Privacy & Security → Screen & System Audio Recording**, then quit and reopen Hams. If Hams is already on there but still doesn't work, remove it with the **−** button and allow it again.
+</details>
+
+<details>
+<summary><b>Can people see the copilot overlay when I share my screen?</b></summary>
+
+No. The overlay is excluded from screen sharing and recordings by default. You can change this in Settings → General.
+</details>
+
+<details>
+<summary><b>How do I uninstall it?</b></summary>
+
+Drag Hams to the Trash, or run `brew uninstall --cask hams`. To delete your notes too, use `brew uninstall --zap --cask hams` or delete `~/Library/Application Support/Hams`.
+</details>
+
+---
+
+## 🛠 Build from source
 
 Requires an Apple Silicon Mac with macOS 26+ and Xcode.
 
@@ -111,37 +243,46 @@ cd hams
 |---|---|
 | `./build.sh` | Build `build/Hams.app` (add `--run` to launch it) |
 | `./release.sh` | Build the release zip, update feed (`appcast.xml`) and Homebrew cask |
+| `build/Hams.app/Contents/MacOS/Hams --demo` | Open Hams with sample notes (used for the screenshots) |
 | `swift Tools/make_icon.swift . && iconutil -c icns build/AppIcon.iconset -o Resources/AppIcon.icns` | Redraw the app icon |
 
-`build.sh` signs with a local **"Hams Local Signing"** certificate if you have one, so macOS keeps its permissions between builds. Without it the app is signed ad hoc and you need to allow the microphone and call audio again after each build.
+`build.sh` signs with a local **"Hams Local Signing"** certificate when you have one, so macOS keeps its permissions between builds.
 
-### Releasing a new version
+<details>
+<summary>Releasing a new version</summary>
 
 1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist`.
-2. Run `./release.sh`. It needs the update key at `~/.hams/sparkle_private_key`.
-3. Publish the zip and update feed: `gh release create vX.Y.Z build/release/Hams-X.Y.Z.zip build/release/appcast.xml --repo nadermasri/hams`
-4. Copy `build/release/hams.rb` to `Casks/hams.rb` in the `homebrew-hams` repo and push it.
+2. Run `./release.sh` (needs the update key at `~/.hams/sparkle_private_key`).
+3. `gh release create vX.Y.Z build/release/Hams-X.Y.Z.zip build/release/appcast.xml --repo nadermasri/hams`
+4. Copy `build/release/hams.rb` to `Casks/hams.rb` in [homebrew-hams](https://github.com/nadermasri/homebrew-hams) and push.
+</details>
 
-Installed copies find the update through `releases/latest/download/appcast.xml`.
-
-## Code map
+<details>
+<summary>Code map</summary>
 
 | Folder | What |
 |---|---|
 | `Sources/Hams/App` | App entry, session controller, settings, hotkeys, call detection, updater |
-| `Sources/Hams/Audio` | Microphone + system audio capture (ScreenCaptureKit) |
-| `Sources/Hams/Transcription` | On-device live transcription (SpeechAnalyzer) |
-| `Sources/Hams/AI` | Claude Code CLI, Codex CLI, API-key providers, prompts |
-| `Sources/Hams/Copilot` | Floating overlay (hidden from screen share), practice interviews |
-| `Sources/Hams/Notes` | SwiftData models |
-| `Sources/Hams/UI` | Notes window, home, welcome guide, study tools, settings, menu bar, theme |
+| `Sources/Hams/Audio` | Microphone and system audio capture |
+| `Sources/Hams/Transcription` | On-device live transcription |
+| `Sources/Hams/AI` | Claude Code, Codex and API providers, prompts |
+| `Sources/Hams/Copilot` | Interview overlay and practice mode |
+| `Sources/Hams/Notes` | Data models and demo notes |
+| `Sources/Hams/UI` | Notes window, home, welcome guide, study tools, settings, menu bar |
+</details>
 
-## Acknowledgements
+---
+
+## 🙏 Acknowledgements
 
 Hams uses [Sparkle](https://sparkle-project.org) for updates (MIT license). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## License
+## 📄 License
 
-Hams is free software under the [GNU General Public License v3.0](LICENSE).
+Hams is free software, released under the [GNU General Public License v3.0](LICENSE). You're free to use, study, change and share it. If you share a changed version, it has to stay open source under the same license.
 
-Made by **Nader Al Masri** · [github.com/nadermasri](https://github.com/nadermasri)
+<div align="center">
+
+Made with care by **Nader Al Masri** · [github.com/nadermasri](https://github.com/nadermasri)
+
+</div>
