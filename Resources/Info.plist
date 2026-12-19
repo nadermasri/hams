@@ -11,6 +11,14 @@
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+    <key>NSHumanReadableCopyright</key><string>© 2026 Nader Al Masri. GPL-3.0.</string>
+    <key>SUFeedURL</key>
+    <string>https://github.com/nadermasri/hams/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>HE92xZe0KLMXDb6rebn6vNihe2aAfl5DoBuXSwptI04=</string>
+    <key>SUEnableInstallerLauncherService</key><false/>
     <key>NSMicrophoneUsageDescription</key>
     <string>Hams listens to your microphone to transcribe classes and your side of calls.</string>
     <key>NSSpeechRecognitionUsageDescription</key>

@@ -8,14 +8,23 @@ struct MenuBarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("همس").font(.title2.weight(.bold))
-                Text("Hams").font(.title3).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                HamsLogo(size: 26)
+                Text("Hams").font(.system(size: 17, weight: .bold, design: .rounded))
+                Text("همس").font(.callout.weight(.semibold)).foregroundStyle(Theme.gradient)
                 Spacer()
                 if !controller.enhancing.isEmpty {
                     ProgressView().controlSize(.small)
                     Text("Writing notes…").font(.caption).foregroundStyle(.secondary)
                 }
+            }
+
+            if !SetupStatus.shared.essentialsReady && !controller.isRecording {
+                Button { showMain(); controller.selectedSessionID = nil } label: {
+                    Label("Finish setting up Hams (\(SetupStatus.shared.readyCount) of 4)", systemImage: "sparkles")
+                        .font(.caption.weight(.medium))
+                }
+                .buttonStyle(.borderless)
             }
 
             if controller.isRunning || controller.isStarting {
@@ -40,6 +49,7 @@ struct MenuBarView: View {
         }
         .padding(14)
         .frame(width: 320)
+        .tint(Theme.accent)
         .onAppear { controller.openWindowAction = openWindow }
     }
 
@@ -51,6 +61,10 @@ struct MenuBarView: View {
                 big("Class notes", "graduationcap") { controller.start(mode: .notes, kind: .classroom) }
                 big("Copilot", "sparkles") { controller.start(mode: .copilot, kind: .interview) }
             }
+            Button { NSApp.activate(); openWindow(id: "practice") } label: {
+                Label("Practice an interview", systemImage: "person.wave.2")
+            }
+            .buttonStyle(.borderless)
             Picker("Language", selection: $settings.language) {
                 ForEach(AppSettings.languages, id: \.id) { Text($0.label).tag($0.id) }
             }
@@ -67,6 +81,7 @@ struct MenuBarView: View {
                 Text(controller.isStarting ? "Starting…" : "\(controller.mode.label) · \(controller.kind.label)")
                     .font(.headline)
                 Spacer()
+                LevelMeter(level: max(controller.micLevel, controller.systemLevel))
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     Text(Session.timestamp(controller.elapsed)).monospacedDigit().foregroundStyle(.secondary)
                 }

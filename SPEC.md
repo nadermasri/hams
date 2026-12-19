@@ -22,7 +22,16 @@ Personal use (owner + a friend). Not a commercial product.
   - **Ask about this note**: a chat at the bottom of every note.
   - Record / Stop / **Resume** recording into the same note; mic-only (in-person class) or call audio.
 - Enhanced notes are written automatically when recording stops; **Note › Enhance (⌘E)** regenerates.
-- Shortcuts: ⌘N new note, ⌘R record/stop, ⌘E enhance.
+- Enhanced notes **stream in** as they are written.
+- **Bookmarks**: ★ button or ⌥⇧B during recording drops "★ 12:34" into My notes; the AI gives that moment extra weight.
+- **Echo removal**: when the mic hears the call through speakers, the duplicate "Me" line is dropped.
+- If call-audio permission is missing, recording continues with the microphone and shows how to fix it.
+- Shortcuts: ⌘N new note, ⌘R record/stop, ⌘E enhance, ⇧⌘P practice interview.
+
+## Study tools
+- **Quiz me**: one flashcard at a time, Space to reveal, 1 = missed, 2 = got it, score at the end, retry missed.
+- **Course study guide**: select a folder → one guide across all its classes, with 15-30 flashcards.
+- **Export**: Markdown, **PDF** (paginated), flashcards for **Anki** (tab-separated .txt).
 
 ## Mode 1 — Notes (calls & classes)
 - Sources: **system audio** (Zoom, Meet, Teams, etc. via ScreenCaptureKit) and/or **microphone** (classes, in-person).
@@ -41,6 +50,10 @@ Personal use (owner + a friend). Not a commercial product.
   - **Type** your own question in the overlay.
 - Answers are **short bullets**, grounded in your **resume, job description and notes** (Profile in Settings).
 - **Hide hotkey**: `⌥⇧H` toggles the overlay instantly.
+- Uses a **faster model** for live answers (default `haiku` via the CLI, about 2× faster than Opus); set in Settings › AI.
+- **Answer history**: ◀ ▶ in the overlay to look back at earlier answers.
+- **Practice interview** (⇧⌘P): Hams asks tailored questions (optionally out loud), you answer by speaking,
+  it scores the answer and suggests a stronger one. Saved as an Interview note.
 
 ## AI access
 | Priority | Provider | How |

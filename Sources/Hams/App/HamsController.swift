@@ -25,6 +25,9 @@ final class HamsController {
     private(set) var volatileMe = ""
     private(set) var volatileThem = ""
     var errorMessage: String?
+    /// Live input levels (0…1) for the recording meters.
+    var micLevel: Double = 0
+    var systemLevel: Double = 0
     /// The note the current recording belongs to.
     private(set) var liveSession: Session?
 
@@ -54,6 +57,7 @@ final class HamsController {
     private var autoAnswerTask: Task<Void, Never>?
     private var pendingThem: [String] = []
     private var unsavedFinals = 0
+    private var stopRequested = false
 
     let overlay = OverlayController()
     let callDetector = CallDetector()
@@ -75,6 +79,7 @@ final class HamsController {
         NSApp.setActivationPolicy(settings.showInDock ? .regular : .accessory)
         HotKeys.shared.register(.answerNow) { [weak self] in self?.answerNow() }
         HotKeys.shared.register(.toggleOverlay) { [weak self] in self?.overlay.toggle() }
+        HotKeys.shared.register(.bookmark) { [weak self] in self?.bookmark() }
         callDetector.onCallStarted = { [weak self] app in
             guard let self, !self.isRunning, self.settings.detectCalls else { return }
             self.startPrompt.show(appName: app)
@@ -114,8 +119,12 @@ final class HamsController {
 
     func showMainWindow(selecting session: Session? = nil) {
         if let session { selectedSessionID = session.id }
+        showWindow("main")
+    }
+
+    func showWindow(_ id: String) {
         NSApp.activate()
-        openWindowAction?(id: "main")
+        openWindowAction?(id: id)
     }
 
     // MARK: Start / stop recording
@@ -160,7 +169,8 @@ final class HamsController {
                     }
                     try await t.start(localeID: language)
                     let m = MicCapture()
-                    try await m.start { buffer in t.append(buffer) }
+                    let meter = LevelTracker { v in Task { @MainActor in HamsController.shared.micLevel = v } }
+                    try await m.start { buffer in t.append(buffer); meter.process(buffer) }
                     meTranscriber = t; mic = m
                 }
                 if useSystem {
@@ -168,22 +178,52 @@ final class HamsController {
                     t.onResult = { [weak self] text, final in
                         Task { @MainActor in self?.handle(text: text, final: final, speaker: .them) }
                     }
-                    try await t.start(localeID: language)
-                    let s = SystemAudioCapture()
-                    try await s.start { buffer in t.append(buffer) }
-                    themTranscriber = t; system = s
+                    do {
+                        try await t.start(localeID: language)
+                        let s = SystemAudioCapture()
+                        let meter = LevelTracker { v in Task { @MainActor in HamsController.shared.systemLevel = v } }
+                        try await s.start { buffer in t.append(buffer); meter.process(buffer) }
+                        themTranscriber = t; system = s
+                    } catch {
+                        await t.stop()
+                        // Keep going with the mic if we have it; call audio is optional.
+                        guard mic != nil else { throw error }
+                        errorMessage = Self.friendly(error) + " Recording your microphone only."
+                    }
+                }
+                if stopRequested {
+                    // Stop was pressed while we were still starting up.
+                    stopRequested = false
+                    await teardownAudio()
+                    isStarting = false
+                    flushVolatile()
+                    finishSession()
+                    return
                 }
                 isRunning = true
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = Self.friendly(error)
+                stopRequested = false
                 await teardownAudio()
+                finishSession()   // keeps the note if it has anything, deletes it if empty
             }
             isStarting = false
         }
     }
 
+    /// Turns permission errors into instructions.
+    static func friendly(_ error: Error) -> String {
+        let text = error.localizedDescription
+        let lower = text.lowercased()
+        if lower.contains("tcc") || lower.contains("declined") || lower.contains("not authorized") || lower.contains("permission") {
+            return "Hams needs Screen & System Audio Recording permission to hear calls. Turn it on in System Settings › Privacy & Security › Screen & System Audio Recording, then try again."
+        }
+        return text
+    }
+
     func stop() {
         guard isRecording else { return }
+        if isStarting && !isRunning { stopRequested = true; return }   // the start task finishes up
         isRunning = false
         autoAnswerTask?.cancel()
         Task {
@@ -199,6 +239,8 @@ final class HamsController {
         await system?.stop(); system = nil
         await meTranscriber?.stop(); meTranscriber = nil
         await themTranscriber?.stop(); themTranscriber = nil
+        micLevel = 0; systemLevel = 0
+        SetupStatus.shared.refresh()
     }
 
     private func flushVolatile() {
@@ -237,8 +279,17 @@ final class HamsController {
     private func handle(text: String, final: Bool, speaker: Speaker) {
         guard !text.isEmpty else { return }
         if final {
-            segments.append(Segment(speaker: speaker, text: text, time: elapsed))
             if speaker == .me { volatileMe = "" } else { volatileThem = "" }
+            // With speakers on, the mic also hears the call. Keep the "Them" copy, drop the echo.
+            if mic != nil && system != nil {
+                if speaker == .me, segments.contains(where: { $0.speaker == .them && elapsed - $0.time < 12 && Self.similar($0.text, text) }) {
+                    return
+                }
+                if speaker == .them {
+                    segments.removeAll { $0.speaker == .me && elapsed - $0.time < 12 && Self.similar($0.text, text) }
+                }
+            }
+            segments.append(Segment(speaker: speaker, text: text, time: elapsed))
             if speaker == .them && mode == .copilot { themFinished(text) }
             unsavedFinals += 1
             if unsavedFinals >= 10 { unsavedFinals = 0; syncLiveSession() }   // autosave
@@ -248,6 +299,25 @@ final class HamsController {
     }
 
     var recentTranscript: String { Session.format(Array(segments.suffix(16))) }
+
+    /// True when two transcripts are mostly the same words (echo of the same sentence).
+    static func similar(_ a: String, _ b: String) -> Bool {
+        func words(_ s: String) -> Set<String> {
+            Set(s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
+        }
+        let x = words(a), y = words(b)
+        guard x.count >= 3, y.count >= 3 else { return x == y && !x.isEmpty }
+        return Double(x.intersection(y).count) / Double(min(x.count, y.count)) >= 0.6
+    }
+
+    /// Drops a "★ 12:34" bookmark line into the live note (button or ⌥⇧B), so the AI
+    /// pays extra attention to that moment.
+    func bookmark() {
+        guard isRecording, let s = liveSession else { return }
+        let stamp = "★ \(Session.timestamp(elapsed)) "
+        s.userNotes += (s.userNotes.isEmpty || s.userNotes.hasSuffix("\n") ? "" : "\n") + stamp
+        try? context.save()
+    }
 
     // MARK: Copilot
 
@@ -292,7 +362,7 @@ final class HamsController {
         let askedAt = elapsed
         answerTask = Task { [weak self] in
             do {
-                for try await chunk in AIClient.shared.stream(system: system, prompt: prompt, effort: .low) {
+                for try await chunk in AIClient.shared.stream(system: system, prompt: prompt, effort: .low, fast: true) {
                     guard let self, !Task.isCancelled else { return }
                     self.currentAnswer += chunk
                 }
@@ -311,31 +381,55 @@ final class HamsController {
 
     /// Turns the user's rough notes + transcript into structured notes using the note's template.
     func enhance(_ session: Session) {
+        let system = Prompts.enhanceSystem(template: session.template, kind: session.kind, language: session.language)
+        runEnhance(session, system: system, prompt: Prompts.enhancePrompt(session: session))
+    }
+
+    /// Builds one study guide (with flashcards) from every note in a course folder.
+    func studyGuide(folder: String, from sessions: [Session]) {
+        let notes = sessions.filter { $0.folder == folder && $0.template != .studyGuide }
+        guard !notes.isEmpty else { return }
+        let guide = Session(mode: .notes, kind: .classroom, language: settings.language)
+        guide.title = "\(folder) — Study guide"
+        guide.folder = folder
+        guide.template = .studyGuide
+        context.insert(guide)
+        try? context.save()
+        selectedSessionID = guide.id
+        runEnhance(guide, system: Prompts.courseGuideSystem(language: settings.language),
+                   prompt: Prompts.courseGuidePrompt(folder: folder, sessions: notes))
+    }
+
+    private func runEnhance(_ session: Session, system: String, prompt: String) {
         guard !enhancing.contains(session.id) else { return }
         enhancing.insert(session.id)
         session.processingError = ""
-        let system = Prompts.enhanceSystem(template: session.template, kind: session.kind, language: session.language)
-        let prompt = Prompts.enhancePrompt(session: session)
         let id = session.id
+        let previous = session.enhancedNotes
         Task {
             defer { enhancing.remove(id) }
+            var reply = ""
             do {
-                let reply = try await AIClient.shared.complete(system: system, prompt: prompt, effort: .medium)
-                guard let notes = NotesResult.parse(reply) else {
-                    session.enhancedNotes = reply
-                    session.processingError = "The AI reply wasn't in the expected format; showing it as-is."
-                    try? context.save()
-                    return
+                for try await chunk in AIClient.shared.stream(system: system, prompt: prompt, effort: .medium) {
+                    reply += chunk
+                    // Show the notes as they are written (everything before the metadata marker).
+                    session.enhancedNotes = NotesResult.notesPart(reply)
                 }
-                if let t = notes.title, !t.isEmpty, session.title.isEmpty || session.title.contains(" · ") {
+                let notes = NotesResult.metaPart(reply)
+                if notes == nil {
+                    session.processingError = "Notes were written, but the summary and flashcards couldn't be read."
+                }
+                if let t = notes?.title, !t.isEmpty, session.title.isEmpty || session.title.contains(" · ") {
                     session.title = t
                 }
-                session.summary = notes.summary ?? ""
-                session.keyPoints = notes.keyPoints ?? []
-                session.actionItems = notes.actionItems ?? []
-                session.enhancedNotes = notes.notes ?? ""
-                if let cards = notes.flashcards, !cards.isEmpty { session.flashcards = cards }
+                if let notes {
+                    session.summary = notes.summary ?? ""
+                    session.keyPoints = notes.keyPoints ?? []
+                    session.actionItems = notes.actionItems ?? []
+                    if let cards = notes.flashcards, !cards.isEmpty { session.flashcards = cards }
+                }
             } catch {
+                if reply.isEmpty { session.enhancedNotes = previous }
                 session.processingError = error.localizedDescription
             }
             try? context.save()
@@ -382,17 +476,21 @@ enum QuestionDetector {
         // English
         "what", "why", "how", "when", "where", "who", "which", "can you", "could you", "would you",
         "tell me", "describe", "walk me through", "explain", "give me an example", "have you", "do you",
-        "did you", "are you", "is there", "talk about",
+        "did you", "are you", "is there", "talk about", "what about", "how about", "i'd like to hear",
+        "i'm curious", "share", "elaborate", "imagine", "suppose", "let's say", "why should", "where do you see",
         // French
         "qu'est-ce", "quoi", "pourquoi", "comment", "quand", "où", "qui", "quel", "quelle", "quels", "quelles",
         "pouvez-vous", "peux-tu", "pourriez-vous", "parlez-moi", "parle-moi", "décrivez", "expliquez",
-        "avez-vous", "est-ce que", "êtes-vous", "donnez-moi"
+        "avez-vous", "est-ce que", "êtes-vous", "donnez-moi", "racontez-moi", "imaginez", "selon vous",
+        "qu'est-ce qui", "en quoi", "combien"
     ]
 
     static func isQuestion(_ text: String) -> Bool {
         let t = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         guard t.split(separator: " ").count >= 3 else { return false }
         if t.hasSuffix("?") { return true }
+        // A question mark in the last sentence or two, even if more words followed.
+        if t.suffix(160).contains("?") { return true }
         let lastSentence = t.split(whereSeparator: { ".!".contains($0) }).last.map(String.init)?
             .trimmingCharacters(in: .whitespaces) ?? t
         return starters.contains { lastSentence.hasPrefix($0) }

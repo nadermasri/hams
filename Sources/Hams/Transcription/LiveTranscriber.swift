@@ -93,17 +93,28 @@ final class LiveTranscriber: @unchecked Sendable {
             return c
         }
         continuation?.finish()
-        try? await analyzer?.finalizeAndFinishThroughEndOfInput()
-        // Let the last final results arrive, but don't hang forever.
-        if let resultsTask {
-            _ = await withTaskGroup(of: Void.self) { group in
-                group.addTask { await resultsTask.value }
-                group.addTask { try? await Task.sleep(for: .seconds(3)) }
-                await group.next()
-                group.cancelAll()
-            }
+        let analyzer = self.analyzer
+        let resultsTask = self.resultsTask
+        // Never let shutting down hang the app: give the analyzer a few seconds, then move on.
+        await withTimeout(seconds: 4) {
+            try? await analyzer?.finalizeAndFinishThroughEndOfInput()
+            await resultsTask?.value
         }
-        resultsTask?.cancel()
-        analyzer = nil
+        resultsTask?.cancel(); self.resultsTask = nil
+        self.analyzer = nil
+    }
+}
+
+/// Runs `operation`, but returns after `seconds` even if it hasn't finished.
+func withTimeout(seconds: Double, _ operation: @escaping @Sendable () async -> Void) async {
+    final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        func claim() -> Bool { lock.withLock { if done { return false }; done = true; return true } }
+    }
+    let once = Once()
+    await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+        Task { await operation(); if once.claim() { cont.resume() } }
+        Task { try? await Task.sleep(for: .seconds(seconds)); if once.claim() { cont.resume() } }
     }
 }

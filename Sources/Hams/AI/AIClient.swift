@@ -30,12 +30,12 @@ protocol AIProvider: Sendable {
 final class AIClient: @unchecked Sendable {
     static let shared = AIClient()
 
-    private func provider(_ kind: ProviderKind) -> AIProvider {
+    private func provider(_ kind: ProviderKind, fast: Bool) -> AIProvider {
         let s = AppSettings.shared
         switch kind {
-        case .claudeCLI: return ClaudeCLIProvider(path: s.claudePath, model: s.claudeCLIModel)
+        case .claudeCLI: return ClaudeCLIProvider(path: s.claudePath, model: fast ? s.copilotCLIModel : s.claudeCLIModel)
         case .codexCLI: return CodexCLIProvider(path: s.codexPath)
-        case .anthropicAPI: return AnthropicAPIProvider(key: s.anthropicKey, model: s.anthropicModel)
+        case .anthropicAPI: return AnthropicAPIProvider(key: s.anthropicKey, model: fast ? s.copilotAPIModel : s.anthropicModel)
         case .openAIAPI: return OpenAIAPIProvider(key: s.openAIKey, model: s.openAIModel)
         }
     }
@@ -51,9 +51,10 @@ final class AIClient: @unchecked Sendable {
     }
 
     /// Streams text chunks. If the primary provider fails before producing output, retries on the fallback.
-    func stream(system: String, prompt: String, effort: AIEffort = .medium) -> AsyncThrowingStream<String, Error> {
-        let primary = provider(AppSettings.shared.provider)
-        let fallback = fallbackKind().map(provider)
+    /// `fast` uses the quicker Copilot model (Settings › AI) for live answers.
+    func stream(system: String, prompt: String, effort: AIEffort = .medium, fast: Bool = false) -> AsyncThrowingStream<String, Error> {
+        let primary = provider(AppSettings.shared.provider, fast: fast)
+        let fallback = fallbackKind().map { provider($0, fast: fast) }
         return AsyncThrowingStream { continuation in
             let task = Task {
                 var produced = false
@@ -82,9 +83,9 @@ final class AIClient: @unchecked Sendable {
         }
     }
 
-    func complete(system: String, prompt: String, effort: AIEffort = .medium) async throws -> String {
+    func complete(system: String, prompt: String, effort: AIEffort = .medium, fast: Bool = false) async throws -> String {
         var text = ""
-        for try await chunk in stream(system: system, prompt: prompt, effort: effort) { text += chunk }
+        for try await chunk in stream(system: system, prompt: prompt, effort: effort, fast: fast) { text += chunk }
         return text
     }
 }

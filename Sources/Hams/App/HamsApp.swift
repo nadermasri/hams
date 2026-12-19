@@ -17,9 +17,23 @@ struct HamsApp: App {
         Window("Hams", id: "main") {
             MainWindowView()
                 .frame(minWidth: 980, minHeight: 600)
+                .tint(Theme.accent)
         }
         .modelContainer(controller.container)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { Updater.shared.checkForUpdates() }
+            }
+            CommandGroup(replacing: .help) {
+                Button("Welcome Guide") { OnboardingWindowController.shared.show() }
+                Button("Hams on GitHub") { NSWorkspace.shared.open(URL(string: "https://github.com/nadermasri/hams")!) }
+                Button("Report a Problem…") { NSWorkspace.shared.open(URL(string: "https://github.com/nadermasri/hams/issues/new")!) }
+            }
+            CommandGroup(before: .sidebar) {
+                Button("Home") { controller.selectedSessionID = nil; controller.showMainWindow() }
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
+                Divider()
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Note") { controller.newNote(); controller.showMainWindow() }
                     .keyboardShortcut("n")
@@ -39,12 +53,19 @@ struct HamsApp: App {
                 Divider()
                 Button("Start Copilot") { controller.start(mode: .copilot, kind: .interview) }
                     .disabled(controller.isRecording)
+                Button("Practice Interview…") { controller.showWindow("practice") }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
             }
         }
         .defaultSize(width: 1240, height: 780)
 
+        Window("Practice interview", id: "practice") {
+            PracticeView().tint(Theme.accent)
+        }
+        .defaultSize(width: 680, height: 600)
+
         Settings {
-            SettingsView()
+            SettingsView().tint(Theme.accent)
         }
     }
 }
@@ -65,13 +86,21 @@ struct MenuBarIcon: View {
                 guard !didLaunch else { return }
                 didLaunch = true
                 if controller.settings.showInDock { controller.showMainWindow() }
+                // First launch: the welcome guide walks through AI, permissions and language.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    OnboardingWindowController.shared.showIfNeeded()
+                }
             }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        MainActor.assumeIsolated { HamsController.shared.boot() }
+        MainActor.assumeIsolated {
+            HamsController.shared.boot()
+            SetupStatus.shared.refresh()
+            _ = Updater.shared   // starts Sparkle's background update checks
+        }
     }
 
     /// Clicking the Dock icon with no window open brings the notes window back.

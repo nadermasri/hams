@@ -68,6 +68,17 @@ struct CopilotView: View {
     @Bindable var controller: HamsController
     @State private var typed = ""
     @FocusState private var fieldFocused: Bool
+    /// nil = the live/current answer; otherwise an index into earlier answers.
+    @State private var historyIndex: Int?
+
+    private var shownQuestion: String {
+        if let i = historyIndex, controller.exchanges.indices.contains(i) { return controller.exchanges[i].question }
+        return controller.currentQuestion
+    }
+    private var shownAnswer: String {
+        if let i = historyIndex, controller.exchanges.indices.contains(i) { return controller.exchanges[i].answer }
+        return controller.currentAnswer
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -75,22 +86,21 @@ struct CopilotView: View {
             Divider().opacity(0.4)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    if !controller.currentQuestion.isEmpty {
-                        Text(controller.currentQuestion)
+                    if !shownQuestion.isEmpty {
+                        Text(shownQuestion)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(3)
                     }
-                    if let err = controller.answerError {
+                    if historyIndex == nil, let err = controller.answerError {
                         Label(err, systemImage: "exclamationmark.triangle")
                             .font(.callout).foregroundStyle(.orange)
-                    } else if controller.currentAnswer.isEmpty {
+                    } else if shownAnswer.isEmpty {
                         Text(controller.isAnswering ? "Thinking…" : placeholder)
                             .font(.callout).foregroundStyle(.secondary)
                     } else {
-                        Text(LocalizedStringKey(controller.currentAnswer))
+                        MarkdownView(markdown: shownAnswer)
                             .font(.system(size: 14))
-                            .textSelection(.enabled)
                     }
                     if let err = controller.errorMessage {
                         Text(err).font(.caption).foregroundStyle(.red)
@@ -117,6 +127,15 @@ struct CopilotView: View {
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .onChange(of: controller.currentQuestion) { historyIndex = nil }   // new question → back to live
+    }
+
+    private func step(_ delta: Int) {
+        let count = controller.exchanges.count
+        guard count > 0 else { return }
+        let current = historyIndex ?? count     // "live" sits after the last saved answer
+        let next = current + delta
+        historyIndex = next >= count ? nil : max(0, next)
     }
 
     private var placeholder: String {
@@ -132,6 +151,16 @@ struct CopilotView: View {
             Text("همس Hams").font(.caption.weight(.semibold))
             if controller.isAnswering { ProgressView().controlSize(.mini) }
             Spacer()
+            if !controller.exchanges.isEmpty {
+                Button { step(-1) } label: { Image(systemName: "chevron.left") }
+                    .buttonStyle(.borderless).disabled(historyIndex == 0)
+                    .help("Earlier answer")
+                Text(historyIndex.map { "\($0 + 1)/\(controller.exchanges.count)" } ?? "Live")
+                    .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                Button { step(1) } label: { Image(systemName: "chevron.right") }
+                    .buttonStyle(.borderless).disabled(historyIndex == nil)
+                    .help("Later answer")
+            }
             Text("⌥⇧H hide").font(.caption2).foregroundStyle(.tertiary)
             Button { controller.overlay.hide() } label: { Image(systemName: "xmark") }
                 .buttonStyle(.borderless)

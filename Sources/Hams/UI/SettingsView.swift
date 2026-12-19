@@ -8,6 +8,7 @@ struct SettingsView: View {
             AISettingsTab().tabItem { Label("AI", systemImage: "brain") }
             ProfileSettingsTab().tabItem { Label("Profile", systemImage: "person.text.rectangle") }
             GeneralSettingsTab().tabItem { Label("General", systemImage: "gearshape") }
+            AboutSettingsTab().tabItem { Label("About", systemImage: "info.circle") }
         }
         .frame(width: 560, height: 480)
     }
@@ -34,7 +35,8 @@ struct AISettingsTab: View {
             }
             Section("Subscription CLIs") {
                 TextField("Claude CLI path", text: $s.claudePath, prompt: Text(CLILocator.find("claude", override: "") ?? "not found — install Claude Code"))
-                TextField("Claude model (optional)", text: $s.claudeCLIModel, prompt: Text("default · e.g. sonnet, haiku"))
+                TextField("Claude model for notes (optional)", text: $s.claudeCLIModel, prompt: Text("default · e.g. opus, sonnet"))
+                TextField("Claude model for live Copilot", text: $s.copilotCLIModel, prompt: Text("haiku (fastest)"))
                 TextField("Codex CLI path", text: $s.codexPath, prompt: Text(CLILocator.find("codex", override: "") ?? "not found — install Codex CLI"))
             }
             Section("API keys (fallback)") {
@@ -42,6 +44,7 @@ struct AISettingsTab: View {
                 SecureField("Anthropic API key", text: $anthropicKey)
                     .onChange(of: anthropicKey) { s.anthropicKey = anthropicKey }
                 TextField("Anthropic model", text: $s.anthropicModel)
+                TextField("Anthropic Copilot model", text: $s.copilotAPIModel)
                 SecureField("OpenAI API key", text: $openAIKey)
                     .onChange(of: openAIKey) { s.openAIKey = openAIKey }
                 TextField("OpenAI model", text: $s.openAIModel)
@@ -67,6 +70,8 @@ struct AISettingsTab: View {
             do {
                 let reply = try await AIClient.shared.complete(system: "Reply with one short sentence.", prompt: "Say hello from Hams.", effort: .low)
                 testResult = "✓ \(String(format: "%.1fs", Date().timeIntervalSince(start))): \(reply.prefix(80))"
+                SetupStatus.shared.ai = .ok("Connected")
+                UserDefaults.standard.set(true, forKey: "aiVerified")
             } catch {
                 testResult = "✗ \(error.localizedDescription)"
             }
@@ -142,5 +147,38 @@ struct GeneralSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+
+struct AboutSettingsTab: View {
+    @ObservedObject private var updater = Updater.shared
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HamsLogo(size: 96)
+            HStack(spacing: 8) {
+                Text("Hams").font(.system(size: 26, weight: .bold, design: .rounded))
+                Text("همس").font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.gradient)
+            }
+            Text("Version \(updater.version)").foregroundStyle(.secondary)
+            Text("Notes for classes and calls, and a quiet interview copilot.\n\"Hams\" means whisper in Arabic.")
+                .multilineTextAlignment(.center).font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Button("Check for Updates…") { updater.checkForUpdates() }
+                Button("Welcome Guide") { OnboardingWindowController.shared.show() }
+            }
+            Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)
+                .toggleStyle(.checkbox)
+            Spacer()
+            HStack(spacing: 14) {
+                Link("GitHub", destination: URL(string: "https://github.com/nadermasri/hams")!)
+                Link("Report a problem", destination: URL(string: "https://github.com/nadermasri/hams/issues/new")!)
+            }
+            .font(.caption)
+            Text("Made by Nader Al Masri · GPL-3.0").font(.caption2).foregroundStyle(.tertiary)
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity)
     }
 }

@@ -45,12 +45,44 @@ enum Prompts {
         - Never invent facts that are not in the notes or transcript. The transcript comes from speech \
         recognition and may contain errors; fix obvious ones silently.
 
-        Respond with one JSON object and nothing else, with exactly these keys:
+        Output format: first write the notes in Markdown (no code fence). Then, on its own line, \
+        write exactly <<<META>>> followed by one JSON object with exactly these keys:
         {"title": string (max 8 words), "summary": string (2-4 sentences), "keyPoints": [string], \
-        "actionItems": [string], "notes": string (Markdown), "flashcards": [{"question": string, "answer": string}]}
+        "actionItems": [string], "flashcards": [{"question": string, "answer": string}]}
         \(wantsCards ? "Write 6-12 flashcards testing the key ideas." : "Set \"flashcards\" to [].")
+        Lines starting with ★ and a time are bookmarks the user set during the session: give the \
+        transcript around that time extra attention and make sure it appears in the notes.
         Only include action items that were actually said. Write in \(languageName(language)).
         """
+    }
+
+    static func courseGuideSystem(language: String) -> String {
+        """
+        You are Hams. You get several class notes from one course, oldest first. Write a single \
+        study guide for the whole course so far: \(NoteTemplate.studyGuide.outline) Group by topic \
+        across classes (not class by class), merge duplicates, and mark anything the instructor said \
+        would be on an exam with "⚠️ Exam". Use headings, bullets and **bold** key terms. Never invent \
+        facts that aren't in the notes.
+
+        Output format: first write the guide in Markdown (no code fence). Then, on its own line, \
+        write exactly <<<META>>> followed by one JSON object with exactly these keys:
+        {"title": string, "summary": string (2-4 sentences), "keyPoints": [string], \
+        "actionItems": [string], "flashcards": [{"question": string, "answer": string}]}
+        Write 15-30 flashcards covering the whole course. Write in \(languageName(language)).
+        """
+    }
+
+    static func courseGuidePrompt(folder: String, sessions: [Session]) -> String {
+        var p = "<course>\(folder)</course>\n"
+        var budget = 500_000
+        for s in sessions.sorted(by: { $0.date < $1.date }) {
+            let body = !s.enhancedNotes.isEmpty ? s.enhancedNotes
+                : (s.userNotes + "\n" + s.transcriptText)
+            guard body.count < budget else { break }
+            budget -= body.count
+            p += "<class title=\"\(s.title)\" date=\"\(s.date.formatted(date: .abbreviated, time: .omitted))\">\n\(body)\n</class>\n"
+        }
+        return p + "\nWrite the course study guide."
     }
 
     static func enhancePrompt(session: Session) -> String {
@@ -111,6 +143,23 @@ struct NotesResult: Decodable {
     var actionItems: [String]?
     var notes: String?
     var flashcards: [Flashcard]?
+
+    static let marker = "<<<META>>>"
+
+    /// The Markdown notes: everything before the metadata marker (or a partial marker).
+    static func notesPart(_ reply: String) -> String {
+        var notes = reply.components(separatedBy: marker).first ?? reply
+        // Hide a marker that is only partly streamed in, e.g. "<<<ME".
+        if let lt = notes.range(of: "<<<", options: .backwards), marker.hasPrefix(String(notes[lt.lowerBound...])) {
+            notes = String(notes[..<lt.lowerBound])
+        }
+        return notes.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func metaPart(_ reply: String) -> NotesResult? {
+        guard let r = reply.range(of: marker) else { return nil }
+        return parse(String(reply[r.upperBound...]))
+    }
 
     /// Extracts the JSON object from a model reply (tolerates code fences or stray text).
     static func parse(_ text: String) -> NotesResult? {

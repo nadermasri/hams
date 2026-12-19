@@ -49,13 +49,10 @@ struct MainWindowView: View {
             if let id = controller.selectedSessionID, let s = sessions.first(where: { $0.id == id }) {
                 NoteView(session: s, folders: folders).id(s.id)
             } else {
-                ContentUnavailableView {
-                    Label("همس Hams", systemImage: "waveform")
-                } description: {
-                    Text("Create a note and start recording. Type rough notes while Hams listens, then it writes the full notes for you.")
-                } actions: {
-                    Button("New note") { newNote() }.buttonStyle(.borderedProminent)
-                }
+                HomeView(noteCount: sessions.count, newNote: { kind in
+                    if library == .ask { library = .all }
+                    controller.newNote(kind: kind, folder: { if case .folder(let f) = library { f } else { "" } }())
+                })
             }
         }
         .onAppear { controller.openWindowAction = openWindow }
@@ -102,6 +99,14 @@ struct MainWindowView: View {
         }
         .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 0) {
+                SetupPill()
+                recordingPill
+            }
+        }
+    }
+
+    @ViewBuilder private var recordingPill: some View {
             if controller.isRecording, let live = controller.liveSession {
                 Button { controller.selectedSessionID = live.id } label: {
                     HStack {
@@ -119,7 +124,6 @@ struct MainWindowView: View {
                 .buttonStyle(.plain)
                 .padding(8)
             }
-        }
     }
 
     // MARK: Notes list
@@ -157,13 +161,34 @@ struct MainWindowView: View {
         .navigationSplitViewColumnWidth(min: 240, ideal: 290)
         .overlay {
             if visible.isEmpty {
-                ContentUnavailableView("No notes yet", systemImage: "note.text",
-                                       description: Text("Press ⌘N or start a recording from the menu bar."))
+                if !search.isEmpty {
+                    ContentUnavailableView.search(text: search)
+                } else if case .folder(let f) = library {
+                    ContentUnavailableView("\(f) is empty", systemImage: "folder",
+                                           description: Text("Press ⌘N to add a note for this course. Once it has a few classes, make a study guide from the toolbar."))
+                } else {
+                    ContentUnavailableView("No notes yet", systemImage: "note.text",
+                                           description: Text("Press ⌘N for a new note, then Record."))
+                }
             }
         }
         .toolbar {
+            if case .folder(let f) = library {
+                ToolbarItem {
+                    Button { controller.studyGuide(folder: f, from: sessions) } label: {
+                        Label("Course study guide", systemImage: "book")
+                    }
+                    .help("Combine every note in \(f) into one study guide with flashcards")
+                    .disabled(!sessions.contains { $0.folder == f })
+                }
+            }
+            ToolbarItem {
+                Button { controller.selectedSessionID = nil } label: { Label("Home", systemImage: "house") }
+                    .help("Home: quick start, setup and tips (⇧⌘H)")
+            }
             ToolbarItem {
                 Button { newNote() } label: { Label("New note", systemImage: "square.and.pencil") }
+                    .help("New note (⌘N)")
             }
         }
     }
@@ -227,6 +252,7 @@ struct NoteView: View {
     @State private var tab: NoteTab = .myNotes
     @State private var editingEnhanced = false
     @State private var revealed: Set<UUID> = []
+    @State private var quizzing = false
 
     private var live: Bool { controller.isLive(session) }
     private var enhancing: Bool { controller.enhancing.contains(session.id) }
@@ -262,6 +288,9 @@ struct NoteView: View {
             if !empty && tab == .myNotes && !live { tab = .enhanced }
         }
         .toolbar { toolbar }
+        .sheet(isPresented: $quizzing) {
+            QuizView(title: session.title, allCards: session.flashcards)
+        }
     }
 
     // MARK: Header
@@ -325,9 +354,14 @@ struct NoteView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     Text(controller.isStarting ? "Starting…" : Session.timestamp(controller.elapsed)).monospacedDigit()
                 }
+                LevelMeter(level: max(controller.micLevel, controller.systemLevel))
+                    .help("Input level. If this stays flat, Hams isn't hearing anything.")
+                Button { controller.bookmark(); tab = .myNotes } label: { Image(systemName: "star") }
+                    .help("Bookmark this moment (⌥⇧B)")
                 Button { controller.stop() } label: { Label("Stop", systemImage: "stop.fill") }
                     .buttonStyle(.borderedProminent).tint(.red)
             }
+            .fixedSize()
         } else if controller.isRecording {
             Text("Recording another note").font(.caption).foregroundStyle(.secondary)
         } else {
@@ -362,7 +396,7 @@ struct NoteView: View {
                 .padding(.horizontal, 15)
                 .padding(.vertical, 12)
             if session.userNotes.isEmpty {
-                Text(live ? "Write rough notes while Hams listens. Keywords are enough. Hams fills in the rest."
+                Text(live ? "Write rough notes while Hams listens. Keywords are enough; Hams fills in the rest. ★ or ⌥⇧B bookmarks a moment."
                           : "Write your notes here. Press Record to have Hams listen and expand them.")
                     .font(.system(size: 15))
                     .foregroundStyle(.tertiary)
@@ -374,7 +408,7 @@ struct NoteView: View {
     }
 
     @ViewBuilder private var enhanced: some View {
-        if enhancing {
+        if enhancing && session.enhancedNotes.isEmpty {
             VStack(spacing: 10) {
                 ProgressView()
                 Text("Writing your notes…").foregroundStyle(.secondary)
@@ -393,7 +427,7 @@ struct NoteView: View {
                         .disabled(session.userNotes.isEmpty && session.segments.isEmpty)
                 }
             }
-        } else if editingEnhanced {
+        } else if editingEnhanced && !enhancing {
             TextEditor(text: $session.enhancedNotes)
                 .font(.system(size: 14, design: .monospaced))
                 .scrollContentBackground(.hidden)
@@ -408,6 +442,12 @@ struct NoteView: View {
                             .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
                     }
                     MarkdownView(markdown: session.enhancedNotes)
+                    if enhancing {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                            Text("Writing…").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 .padding(20)
                 .frame(maxWidth: 760, alignment: .leading)
@@ -445,6 +485,16 @@ struct NoteView: View {
 
     private var flashcards: some View {
         ScrollView {
+            HStack {
+                Text("\(session.flashcards.count) cards · click a card to flip").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Export for Anki…") {
+                    Exporter.save(Exporter.ankiText(session.flashcards), suggestedName: (session.title.isEmpty ? "Flashcards" : session.title), ext: "txt")
+                }
+                Button { quizzing = true } label: { Label("Quiz me", systemImage: "play.fill") }
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding([.horizontal, .top], 20)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12)], spacing: 12) {
                 ForEach(session.flashcards) { card in
                     VStack(alignment: .leading, spacing: 8) {
@@ -506,6 +556,13 @@ struct NoteView: View {
                     NSPasteboard.general.setString(session.markdown, forType: .string)
                 }
                 Button("Export Markdown…") { export() }
+                Button("Export PDF…") { Exporter.savePDF(session) }
+                if !session.flashcards.isEmpty {
+                    Button("Export flashcards for Anki…") {
+                        Exporter.save(Exporter.ankiText(session.flashcards), suggestedName: session.title.isEmpty ? "Flashcards" : session.title, ext: "txt")
+                    }
+                    Button("Quiz me") { quizzing = true }
+                }
                 Divider()
                 Button("Delete note", role: .destructive) { controller.delete(session) }
             } label: { Label("More", systemImage: "ellipsis.circle") }

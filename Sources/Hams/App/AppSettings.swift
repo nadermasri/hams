@@ -29,6 +29,9 @@ final class AppSettings {
     /// Optional model override for the Claude CLI (e.g. "sonnet", "haiku"). Empty = CLI default.
     var claudeCLIModel: String { didSet { d.set(claudeCLIModel, forKey: "claudeCLIModel") } }
     var anthropicModel: String { didSet { d.set(anthropicModel, forKey: "anthropicModel") } }
+    /// Faster models used for live Copilot answers and practice questions.
+    var copilotCLIModel: String { didSet { d.set(copilotCLIModel, forKey: "copilotCLIModel") } }
+    var copilotAPIModel: String { didSet { d.set(copilotAPIModel, forKey: "copilotAPIModel") } }
     var openAIModel: String { didSet { d.set(openAIModel, forKey: "openAIModel") } }
 
     var language: String { didSet { d.set(language, forKey: "language") } }
@@ -66,6 +69,8 @@ final class AppSettings {
         codexPath = d.string(forKey: "codexPath") ?? ""
         claudeCLIModel = d.string(forKey: "claudeCLIModel") ?? ""
         anthropicModel = d.string(forKey: "anthropicModel") ?? "claude-opus-5-5"
+        copilotCLIModel = d.string(forKey: "copilotCLIModel") ?? "haiku"
+        copilotAPIModel = d.string(forKey: "copilotAPIModel") ?? "claude-haiku-5-5"
         openAIModel = d.string(forKey: "openAIModel") ?? "gpt-5"
         language = d.string(forKey: "language") ?? "en-US"
         captureSystemAudio = d.object(forKey: "captureSystemAudio") as? Bool ?? true

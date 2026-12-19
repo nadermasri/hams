@@ -10,11 +10,12 @@ final class HotKeys {
     static let shared = HotKeys()
 
     enum Action: UInt32 {
-        case answerNow = 1, toggleOverlay = 2
+        case answerNow = 1, toggleOverlay = 2, bookmark = 3
         var key: (code: Int, mods: Int) {
             switch self {
             case .answerNow: (kVK_Space, optionKey | shiftKey)   // ⌥⇧Space
             case .toggleOverlay: (kVK_ANSI_H, optionKey | shiftKey) // ⌥⇧H
+            case .bookmark: (kVK_ANSI_B, optionKey | shiftKey)      // ⌥⇧B
             }
         }
     }
