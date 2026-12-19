@@ -1,0 +1,112 @@
+import Foundation
+import AppKit
+import Observation
+import Security
+
+enum ProviderKind: String, CaseIterable, Identifiable, Codable {
+    case claudeCLI, codexCLI, anthropicAPI, openAIAPI
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .claudeCLI: "Claude (Claude Code CLI, subscription)"
+        case .codexCLI: "ChatGPT (Codex CLI, subscription)"
+        case .anthropicAPI: "Anthropic API key"
+        case .openAIAPI: "OpenAI API key"
+        }
+    }
+}
+
+/// User preferences, persisted in UserDefaults (secrets go to the Keychain).
+@Observable
+final class AppSettings {
+    static let shared = AppSettings()
+    private let d = UserDefaults.standard
+
+    var provider: ProviderKind { didSet { d.set(provider.rawValue, forKey: "provider") } }
+    var useAPIFallback: Bool { didSet { d.set(useAPIFallback, forKey: "useAPIFallback") } }
+    var claudePath: String { didSet { d.set(claudePath, forKey: "claudePath") } }
+    var codexPath: String { didSet { d.set(codexPath, forKey: "codexPath") } }
+    /// Optional model override for the Claude CLI (e.g. "sonnet", "haiku"). Empty = CLI default.
+    var claudeCLIModel: String { didSet { d.set(claudeCLIModel, forKey: "claudeCLIModel") } }
+    var anthropicModel: String { didSet { d.set(anthropicModel, forKey: "anthropicModel") } }
+    var openAIModel: String { didSet { d.set(openAIModel, forKey: "openAIModel") } }
+
+    var language: String { didSet { d.set(language, forKey: "language") } }
+    var captureSystemAudio: Bool { didSet { d.set(captureSystemAudio, forKey: "captureSystemAudio") } }
+    var captureMic: Bool { didSet { d.set(captureMic, forKey: "captureMic") } }
+    var detectCalls: Bool { didSet { d.set(detectCalls, forKey: "detectCalls") } }
+    var showInDock: Bool {
+        didSet {
+            d.set(showInDock, forKey: "showInDock")
+            NSApp.setActivationPolicy(showInDock ? .regular : .accessory)
+        }
+    }
+
+    var overlayOpacity: Double { didSet { d.set(overlayOpacity, forKey: "overlayOpacity") } }
+    var hideFromScreenShare: Bool { didSet { d.set(hideFromScreenShare, forKey: "hideFromScreenShare") } }
+    var autoAnswer: Bool { didSet { d.set(autoAnswer, forKey: "autoAnswer") } }
+
+    var resumeText: String { didSet { d.set(resumeText, forKey: "resumeText") } }
+    var jobDescription: String { didSet { d.set(jobDescription, forKey: "jobDescription") } }
+    var extraContext: String { didSet { d.set(extraContext, forKey: "extraContext") } }
+
+    var anthropicKey: String {
+        get { Keychain.get("anthropicKey") ?? "" }
+        set { Keychain.set(newValue, for: "anthropicKey") }
+    }
+    var openAIKey: String {
+        get { Keychain.get("openAIKey") ?? "" }
+        set { Keychain.set(newValue, for: "openAIKey") }
+    }
+
+    private init() {
+        provider = ProviderKind(rawValue: d.string(forKey: "provider") ?? "") ?? .claudeCLI
+        useAPIFallback = d.object(forKey: "useAPIFallback") as? Bool ?? true
+        claudePath = d.string(forKey: "claudePath") ?? ""
+        codexPath = d.string(forKey: "codexPath") ?? ""
+        claudeCLIModel = d.string(forKey: "claudeCLIModel") ?? ""
+        anthropicModel = d.string(forKey: "anthropicModel") ?? "claude-opus-5-5"
+        openAIModel = d.string(forKey: "openAIModel") ?? "gpt-5"
+        language = d.string(forKey: "language") ?? "en-US"
+        captureSystemAudio = d.object(forKey: "captureSystemAudio") as? Bool ?? true
+        captureMic = d.object(forKey: "captureMic") as? Bool ?? true
+        detectCalls = d.object(forKey: "detectCalls") as? Bool ?? true
+        showInDock = d.object(forKey: "showInDock") as? Bool ?? true
+        overlayOpacity = d.object(forKey: "overlayOpacity") as? Double ?? 0.9
+        hideFromScreenShare = d.object(forKey: "hideFromScreenShare") as? Bool ?? true
+        autoAnswer = d.object(forKey: "autoAnswer") as? Bool ?? true
+        resumeText = d.string(forKey: "resumeText") ?? ""
+        jobDescription = d.string(forKey: "jobDescription") ?? ""
+        extraContext = d.string(forKey: "extraContext") ?? ""
+    }
+
+    static let languages: [(id: String, label: String)] = [
+        ("en-US", "English (US)"), ("en-GB", "English (UK)"),
+        ("fr-FR", "Français (France)"), ("fr-CA", "Français (Canada)")
+    ]
+}
+
+enum Keychain {
+    private static let service = "app.hams.mac"
+
+    static func get(_ account: String) -> String? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: service,
+                                kSecAttrAccount as String: account,
+                                kSecReturnData as String: true]
+        var out: AnyObject?
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func set(_ value: String, for account: String) {
+        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                   kSecAttrService as String: service,
+                                   kSecAttrAccount as String: account]
+        SecItemDelete(base as CFDictionary)
+        guard !value.isEmpty else { return }
+        var add = base
+        add[kSecValueData as String] = Data(value.utf8)
+        SecItemAdd(add as CFDictionary, nil)
+    }
+}
