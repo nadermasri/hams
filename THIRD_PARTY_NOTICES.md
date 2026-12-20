@@ -1,6 +1,6 @@
 # Third-party notices
 
-Hams includes the following open-source software.
+Hams includes the following open-source software. The Windows app also uses many smaller Rust and npm packages under the MIT or Apache-2.0 licenses; they are listed in `windows/src-tauri/Cargo.lock` and `windows/pnpm-lock.yaml`.
 
 ## Sparkle
 
@@ -142,3 +142,23 @@ STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
 IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## Tauri (Windows app)
+
+The app framework for Hams for Windows (https://tauri.app), used under the MIT license.
+
+```
+Copyright (c) 2017 - Present Tauri Apps Contributors
+```
+
+The MIT license text is the same as for Sparkle above.
+
+## whisper.cpp (Windows app)
+
+Offline speech recognition for Hams for Windows (https://github.com/ggml-org/whisper.cpp), used under the MIT license.
+
+```
+Copyright (c) 2023-2024 The ggml authors
+```
+
+The MIT license text is the same as for Sparkle above.

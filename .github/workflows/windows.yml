@@ -75,5 +75,7 @@ jobs:
           node -e 'const [v,u,s]=process.argv.slice(1);require("fs").writeFileSync("latest.json",JSON.stringify({version:v,notes:"Hams for Windows "+v,pub_date:new Date().toISOString(),platforms:{"windows-x86_64":{signature:s,url:u}}},null,2))' "$version" "$url" "$sig"
           gh release view windows-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create windows-latest --repo "$GITHUB_REPOSITORY" --title "Windows update feed" \
-              --notes "Used by Hams for Windows to find updates. Download the installer from the newest win-v release instead." --prerelease --latest=false
-          gh release upload windows-latest latest.json --repo "$GITHUB_REPOSITORY" --clobber
+              --notes "The newest Hams for Windows installer (Hams-Windows-setup.exe) and the update feed that installed copies check." --prerelease --latest=false
+          # A fixed name, so the README can link to the newest Windows installer.
+          cp "$exe" Hams-Windows-setup.exe
+          gh release upload windows-latest latest.json Hams-Windows-setup.exe --repo "$GITHUB_REPOSITORY" --clobber
