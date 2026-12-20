@@ -49,7 +49,7 @@ struct MenuBarView: View {
         }
         .padding(14)
         .frame(width: 320)
-        .tint(Theme.accent)
+        .hamsTint()
         .onAppear { controller.openWindowAction = openWindow }
     }
 
@@ -57,9 +57,9 @@ struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Start a session").font(.caption).foregroundStyle(.secondary)
             HStack {
-                big("Call notes", "phone.bubble") { controller.start(mode: .notes, kind: .call) }
-                big("Class notes", "graduationcap") { controller.start(mode: .notes, kind: .classroom) }
-                big("Copilot", "sparkles") { controller.start(mode: .copilot, kind: .interview) }
+                big("Call notes", "phone.bubble.fill", Theme.accent) { controller.start(mode: .notes, kind: .call) }
+                big("Class notes", "graduationcap.fill", Theme.accent) { controller.start(mode: .notes, kind: .classroom) }
+                big("Copilot", "sparkles", Theme.accent) { controller.start(mode: .copilot, kind: .interview) }
             }
             Button { NSApp.activate(); openWindow(id: "practice") } label: {
                 Label("Practice an interview", systemImage: "person.wave.2")
@@ -105,15 +105,17 @@ struct MenuBarView: View {
         }
     }
 
-    private func big(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+    private func big(_ title: String, _ icon: String, _ color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.title2)
-                Text(title).font(.caption)
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.title2).foregroundStyle(color)
+                Text(title).font(.caption.weight(.medium))
             }
-            .frame(maxWidth: .infinity, minHeight: 54)
+            .frame(maxWidth: .infinity, minHeight: 58)
+            .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(RoundedRectangle(cornerRadius: 10))
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.plain)
     }
 
     private func showMain() {

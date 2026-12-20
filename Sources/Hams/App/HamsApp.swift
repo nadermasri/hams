@@ -17,7 +17,7 @@ struct HamsApp: App {
         Window("Hams", id: "main") {
             MainWindowView()
                 .frame(minWidth: 980, minHeight: 600)
-                .tint(Theme.accent)
+                .hamsTint()
         }
         .modelContainer(controller.container)
         .commands {
@@ -60,12 +60,12 @@ struct HamsApp: App {
         .defaultSize(width: 1240, height: 780)
 
         Window("Practice interview", id: "practice") {
-            PracticeView().tint(Theme.accent)
+            PracticeView().hamsTint()
         }
         .defaultSize(width: 680, height: 600)
 
         Settings {
-            SettingsView().tint(Theme.accent)
+            SettingsView().hamsTint()
         }
     }
 }
@@ -99,6 +99,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             HamsController.shared.boot()
             SetupStatus.shared.refresh()
+            Notifier.shared.setUp()
+            AppSettings.shared.appearance.apply()
+            HamsController.shared.purgeOldTrash()
             _ = Updater.shared   // starts Sparkle's background update checks
         }
     }

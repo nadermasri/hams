@@ -28,12 +28,18 @@ struct MarkdownView: View {
     @ViewBuilder private func view(for block: Block) -> some View {
         switch block {
         case .heading(let level, let text):
-            inline(text)
-                .font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
-                .padding(.top, level <= 2 ? 10 : 4)
+            HStack(spacing: 8) {
+                if level <= 2 {
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.gradient).frame(width: 4, height: level == 1 ? 22 : 18)
+                }
+                inline(text)
+                    .font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
+            }
+            .padding(.top, level <= 2 ? 12 : 4)
         case .bullet(let indent, let text):
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(indent > 0 ? "◦" : "•").foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Text(indent > 0 ? "◦" : "•").foregroundStyle(indent > 0 ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.accent))
+                    .fontWeight(.bold)
                 inline(text)
             }
             .padding(.leading, CGFloat(indent) * 18)
@@ -45,15 +51,18 @@ struct MarkdownView: View {
             .padding(.leading, CGFloat(indent) * 18)
         case .task(let indent, let done, let text):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: done ? "checkmark.square.fill" : "square").foregroundStyle(.secondary)
+                Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? AnyShapeStyle(.green) : AnyShapeStyle(Theme.accent))
                 inline(text).strikethrough(done)
             }
             .padding(.leading, CGFloat(indent) * 18)
         case .quote(let text):
             HStack(spacing: 8) {
-                RoundedRectangle(cornerRadius: 1).fill(.secondary.opacity(0.5)).frame(width: 3)
-                inline(text).foregroundStyle(.secondary)
+                RoundedRectangle(cornerRadius: 1).fill(Theme.gradient).frame(width: 3)
+                inline(text).padding(.vertical, 8)
+                Spacer(minLength: 0)
             }
+            .padding(.trailing, 10)
+            .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         case .code(let text):
             Text(text)
                 .font(.system(.callout, design: .monospaced))

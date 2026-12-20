@@ -10,7 +10,7 @@ struct SettingsView: View {
             GeneralSettingsTab().tabItem { Label("General", systemImage: "gearshape") }
             AboutSettingsTab().tabItem { Label("About", systemImage: "info.circle") }
         }
-        .frame(width: 560, height: 480)
+        .frame(width: 580, height: 540)
     }
 }
 
@@ -125,6 +125,30 @@ struct GeneralSettingsTab: View {
 
     var body: some View {
         Form {
+            Section("Appearance") {
+                Picker("Appearance", selection: $s.appearance) {
+                    ForEach(AppearanceMode.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                LabeledContent("Accent colour") {
+                    HStack(spacing: 10) {
+                        ForEach(AccentStyle.allCases) { style in
+                            Button { withAnimation { s.accentStyle = style } } label: {
+                                Circle()
+                                    .fill(LinearGradient(colors: style.stops, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 22, height: 22)
+                                    .overlay(Circle().strokeBorder(.white, lineWidth: s.accentStyle == style ? 2 : 0))
+                                    .shadow(color: style.stops[0].opacity(s.accentStyle == style ? 0.6 : 0), radius: 5)
+                            }
+                            .buttonStyle(.plain)
+                            .help(style.label)
+                        }
+                    }
+                }
+                Toggle("Colourful folders and note types", isOn: $s.colorfulFolders)
+                Text("Right-click a folder in the sidebar to pick its colour.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Listening") {
                 Picker("Language", selection: $s.language) {
                     ForEach(AppSettings.languages, id: \.id) { Text($0.label).tag($0.id) }
@@ -133,6 +157,7 @@ struct GeneralSettingsTab: View {
                 Toggle("Capture microphone", isOn: $s.captureMic)
                 Toggle("Ask to start when a call begins", isOn: $s.detectCalls)
                 Toggle("Show Hams in the Dock", isOn: $s.showInDock)
+                Toggle("Notify me when notes are ready", isOn: $s.notifyWhenReady)
                 Text("Tip: use headphones on calls so your mic doesn't also pick up the other side.")
                     .font(.caption).foregroundStyle(.secondary)
             }

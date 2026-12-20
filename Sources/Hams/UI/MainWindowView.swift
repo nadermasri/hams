@@ -3,11 +3,16 @@ import SwiftData
 import UniformTypeIdentifiers
 
 enum LibraryItem: Hashable {
-    case all, ask, kind(SessionKind), folder(String)
+    case all, ask, kind(SessionKind), folder(String), trash
 }
 
 struct MainWindowView: View {
-    @Query(sort: \Session.date, order: .reverse) private var sessions: [Session]
+    @Query(sort: \Session.date, order: .reverse) private var allSessions: [Session]
+    @State private var confirmEmptyTrash = false
+
+    /// Notes that aren't in the Trash.
+    private var sessions: [Session] { allSessions.filter { $0.deletedAt == nil } }
+    private var trashed: [Session] { allSessions.filter { $0.deletedAt != nil } }
     @Bindable private var controller = HamsController.shared
     @Environment(\.openWindow) private var openWindow
     @State private var library: LibraryItem? = .all
@@ -23,7 +28,7 @@ struct MainWindowView: View {
     }
 
     private var visible: [Session] {
-        sessions.filter { s in
+        (library == .trash ? trashed : sessions).filter { s in
             let inLibrary: Bool = switch library {
             case .kind(let k): s.kind == k
             case .folder(let f): s.folder == f
@@ -46,16 +51,34 @@ struct MainWindowView: View {
                 notesList
             }
         } detail: {
-            if let id = controller.selectedSessionID, let s = sessions.first(where: { $0.id == id }) {
+            if let id = controller.selectedSessionID, let s = allSessions.first(where: { $0.id == id }) {
                 NoteView(session: s, folders: folders).id(s.id)
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if s.deletedAt != nil { TrashBanner(session: s) }
+                    }
             } else {
-                HomeView(noteCount: sessions.count, newNote: { kind in
+                HomeView(sessions: sessions, newNote: { kind in
                     if library == .ask { library = .all }
                     controller.newNote(kind: kind, folder: { if case .folder(let f) = library { f } else { "" } }())
                 })
             }
         }
         .onAppear { controller.openWindowAction = openWindow }
+        .confirmationDialog("Empty the Trash?", isPresented: $confirmEmptyTrash) {
+            Button("Empty Trash", role: .destructive) { controller.emptyTrash() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("\(trashed.count) \(trashed.count == 1 ? "note" : "notes") will be deleted for good, with their transcripts and flashcards. This can't be undone.")
+        }
+        .confirmationDialog("Delete this note for good?", isPresented: Binding(
+            get: { controller.pendingDelete != nil },
+            set: { if !$0 { controller.pendingDelete = nil } }
+        ), presenting: controller.pendingDelete) { s in
+            Button("Delete for good", role: .destructive) { controller.delete(s); controller.pendingDelete = nil }
+            Button("Cancel", role: .cancel) { controller.pendingDelete = nil }
+        } message: { s in
+            Text("\"\(s.title.isEmpty ? "Untitled note" : s.title)\" and its transcript and flashcards will be deleted. This can't be undone.")
+        }
         .alert("New folder", isPresented: $showNewFolder) {
             TextField("e.g. BIO 201", text: $newFolderName)
             Button("Create") {
@@ -75,29 +98,87 @@ struct MainWindowView: View {
     private var sidebar: some View {
         List(selection: $library) {
             Section {
-                Label("All notes", systemImage: "tray.full").tag(LibraryItem.all)
-                Label("Ask all notes", systemImage: "bubble.left.and.text.bubble.right").tag(LibraryItem.ask)
+                SidebarRow(title: "All notes", icon: "tray.full", color: .secondary, count: sessions.count)
+                    .tag(LibraryItem.all)
+                SidebarRow(title: "Ask all notes", icon: "bubble.left.and.text.bubble.right", color: .secondary, count: nil)
+                    .tag(LibraryItem.ask)
             }
             Section("Type") {
-                Label("Classes", systemImage: "graduationcap").tag(LibraryItem.kind(.classroom))
-                Label("Calls", systemImage: "phone").tag(LibraryItem.kind(.call))
-                Label("Interviews", systemImage: "briefcase").tag(LibraryItem.kind(.interview))
+                SidebarRow(title: "Classes", icon: "graduationcap", color: Theme.color(for: SessionKind.classroom),
+                           count: sessions.filter { $0.kind == .classroom }.count)
+                    .tag(LibraryItem.kind(.classroom))
+                SidebarRow(title: "Calls", icon: "phone", color: Theme.color(for: SessionKind.call),
+                           count: sessions.filter { $0.kind == .call }.count)
+                    .tag(LibraryItem.kind(.call))
+                SidebarRow(title: "Interviews", icon: "briefcase", color: Theme.color(for: SessionKind.interview),
+                           count: sessions.filter { $0.kind == .interview }.count)
+                    .tag(LibraryItem.kind(.interview))
             }
             Section {
                 ForEach(folders, id: \.self) { f in
-                    Label(f, systemImage: "folder").tag(LibraryItem.folder(f))
+                    let _ = FolderColorBump.shared.version
+                    SidebarRow(title: f, icon: AppSettings.shared.colorfulFolders ? "folder.fill" : "folder", color: Theme.folderColor(f),
+                               count: sessions.filter { $0.folder == f }.count)
+                        .tag(LibraryItem.folder(f))
+                        .contextMenu {
+                            Menu("Colour") {
+                                ForEach(Theme.folderPalette.indices, id: \.self) { i in
+                                    Button {
+                                        Theme.setFolderColor(f, i)
+                                    } label: {
+                                        Label(Theme.folderColorNames[i], systemImage: Theme.folderIndex(f) == i ? "checkmark.circle.fill" : "circle.fill")
+                                    }
+                                }
+                            }
+                            Button("New note in \(f)") { library = .folder(f); controller.newNote(folder: f) }
+                        }
                 }
+                Button { showNewFolder = true } label: {
+                    Label("New folder", systemImage: "plus")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("New folder, e.g. one per course")
             } header: {
-                HStack {
-                    Text("Folders")
-                    Spacer()
-                    Button { showNewFolder = true } label: { Image(systemName: "plus") }
-                        .buttonStyle(.borderless)
-                        .help("New folder (e.g. a course)")
-                }
+                Text("Folders")
+            }
+            Section {
+                SidebarRow(title: "Trash", icon: "trash", color: .secondary, count: trashed.count)
+                    .tag(LibraryItem.trash)
+                    .contextMenu {
+                        Button("Empty Trash…") { confirmEmptyTrash = true }.disabled(trashed.isEmpty)
+                    }
             }
         }
-        .navigationSplitViewColumnWidth(min: 180, ideal: 200)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 8) {
+                Button { newNote() } label: {
+                    Label("New note", systemImage: "plus")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.onInk)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(Theme.ink))
+                }
+                .buttonStyle(.plain)
+                .help("New note (⌘N)")
+                Button { controller.selectedSessionID = nil } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "house").foregroundStyle(.secondary).frame(width: 20)
+                        Text("Home")
+                        Spacer()
+                    }
+                    .font(.system(size: 13, weight: controller.selectedSessionID == nil ? .semibold : .regular))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 8).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(controller.selectedSessionID == nil ? Color.primary.opacity(0.07) : .clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 4)
+        }
+        .navigationSplitViewColumnWidth(min: 200, ideal: 220)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 0) {
                 SetupPill()
@@ -147,15 +228,34 @@ struct MainWindowView: View {
                         NoteRow(session: s, live: controller.isLive(s), enhancing: controller.enhancing.contains(s.id))
                             .tag(s.id)
                             .contextMenu {
-                                Menu("Move to folder") {
-                                    Button("None") { s.folder = "" }
-                                    ForEach(folders, id: \.self) { f in Button(f) { s.folder = f } }
+                                if s.deletedAt != nil {
+                                    Button("Restore") { controller.restore(s) }
+                                    Button("Delete for good…", role: .destructive) { controller.pendingDelete = s }
+                                } else {
+                                    Menu("Move to folder") {
+                                        Button("None") { s.folder = "" }
+                                        ForEach(folders, id: \.self) { f in Button(f) { s.folder = f } }
+                                    }
+                                    Button("Move to Trash", role: .destructive) { controller.moveToTrash(s) }
                                 }
-                                Button("Delete", role: .destructive) { controller.delete(s) }
                             }
                     }
                 }
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if library == .trash && !trashed.isEmpty {
+                HStack {
+                    Text("Notes are deleted after 30 days.").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Empty") { confirmEmptyTrash = true }.controlSize(.small)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+            }
+        }
+        .onDeleteCommand {
+            guard let id = controller.selectedSessionID, let s = allSessions.first(where: { $0.id == id }) else { return }
+            if s.deletedAt == nil { controller.moveToTrash(s) } else { controller.pendingDelete = s }
         }
         .searchable(text: $search, prompt: "Search notes")
         .navigationSplitViewColumnWidth(min: 240, ideal: 290)
@@ -163,6 +263,9 @@ struct MainWindowView: View {
             if visible.isEmpty {
                 if !search.isEmpty {
                     ContentUnavailableView.search(text: search)
+                } else if library == .trash {
+                    ContentUnavailableView("Trash is empty", systemImage: "trash",
+                                           description: Text("Deleted notes stay here for 30 days, so you can restore them."))
                 } else if case .folder(let f) = library {
                     ContentUnavailableView("\(f) is empty", systemImage: "folder",
                                            description: Text("Press ⌘N to add a note for this course. Once it has a few classes, make a study guide from the toolbar."))
@@ -201,8 +304,29 @@ struct MainWindowView: View {
         case .folder(let f): folder = f
         default: break
         }
-        if library == .ask { library = .all }
+        if library == .ask || library == .trash { library = .all }
         controller.newNote(kind: kind, folder: folder)
+    }
+}
+
+struct SidebarRow: View {
+    let title: String
+    let icon: String
+    let color: Color
+    let count: Int?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 13))
+                .foregroundStyle(color)
+                .frame(width: 20)
+            Text(title).lineLimit(1)
+            Spacer(minLength: 4)
+            if let count, count > 0 {
+                Text("\(count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 
@@ -211,22 +335,43 @@ struct NoteRow: View {
     let live: Bool
     let enhancing: Bool
 
+    private var color: Color {
+        session.folder.isEmpty ? Theme.color(for: session.kind) : Theme.folderColor(session.folder)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 5) {
-                if live { Circle().fill(.red).frame(width: 7, height: 7) }
-                Text(session.title.isEmpty ? "Untitled note" : session.title)
-                    .font(.headline).lineLimit(1)
+        let _ = FolderColorBump.shared.version
+        HStack(alignment: .top, spacing: 9) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(AppSettings.shared.colorfulFolders ? AnyShapeStyle(color.gradient) : AnyShapeStyle(Color.clear))
+                .frame(width: 3)
+                .padding(.vertical, 2)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    if live {
+                        Circle().fill(.red).frame(width: 7, height: 7).symbolEffect(.pulse)
+                    }
+                    Text(session.title.isEmpty ? "Untitled note" : session.title)
+                        .font(.headline).lineLimit(1)
+                }
+                Text(preview.isEmpty ? "Empty note" : preview).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                HStack(spacing: 6) {
+                    Image(systemName: session.template.icon).foregroundStyle(Theme.color(for: session.template))
+                    Text(session.date.formatted(date: .omitted, time: .shortened))
+                    if session.duration > 0 { Text(Session.timestamp(session.duration)) }
+                    if !session.folder.isEmpty {
+                        Text(session.folder)
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(color.opacity(0.18), in: Capsule())
+                            .foregroundStyle(color)
+                    }
+                    if !session.flashcards.isEmpty {
+                        Label("\(session.flashcards.count)", systemImage: "rectangle.on.rectangle.angled")
+                    }
+                    if enhancing { ProgressView().controlSize(.mini) }
+                }
+                .font(.caption2).foregroundStyle(.tertiary)
             }
-            Text(preview).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            HStack(spacing: 6) {
-                Image(systemName: session.template.icon)
-                Text(session.date.formatted(date: .omitted, time: .shortened))
-                if session.duration > 0 { Text(Session.timestamp(session.duration)) }
-                if !session.folder.isEmpty { Label(session.folder, systemImage: "folder").labelStyle(.titleAndIcon) }
-                if enhancing { ProgressView().controlSize(.mini) }
-            }
-            .font(.caption2).foregroundStyle(.tertiary)
         }
         .padding(.vertical, 3)
     }
@@ -242,7 +387,15 @@ struct NoteRow: View {
 // MARK: - Note editor
 
 enum NoteTab: String, CaseIterable {
-    case myNotes = "My notes", enhanced = "Enhanced", transcript = "Transcript", flashcards = "Flashcards", copilot = "Copilot"
+    case myNotes = "My notes", enhanced = "Notes", transcript = "Transcript", flashcards = "Flashcards", copilot = "Copilot"
+}
+
+/// Tabs of the panel on the right of a note.
+enum PanelTab: String, CaseIterable {
+    case notes = "My notes", transcript = "Transcript", assistant = "Assistant"
+    var icon: String {
+        switch self { case .notes: "pencil.line"; case .transcript: "waveform"; case .assistant: "sparkles" }
+    }
 }
 
 struct NoteView: View {
@@ -257,40 +410,80 @@ struct NoteView: View {
     private var live: Bool { controller.isLive(session) }
     private var enhancing: Bool { controller.enhancing.contains(session.id) }
 
+    @State private var panelTab: PanelTab = .notes
+    @AppStorage("showNotePanel") private var showPanel = true
+
     private var tabs: [NoteTab] {
-        var t: [NoteTab] = [.myNotes, .enhanced, .transcript]
+        var t: [NoteTab] = [.enhanced]
         if !session.flashcards.isEmpty { t.append(.flashcards) }
         if !session.exchanges.isEmpty { t.append(.copilot) }
         return t
     }
 
+    @State private var roomForPanel = true
+
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            Group {
-                switch tab {
-                case .myNotes: myNotes
-                case .enhanced: enhanced
-                case .transcript: transcript
-                case .flashcards: flashcards
-                case .copilot: copilot
+        HStack(alignment: .top, spacing: 16) {
+            // The page
+            VStack(spacing: 0) {
+                header
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+                Group {
+                    switch tab {
+                    case .enhanced, .myNotes, .transcript:
+                        if session.enhancedNotes.isEmpty && !enhancing && live { transcript } else { enhanced }
+                    case .flashcards: flashcards
+                    case .copilot: copilot
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            Divider()
-            NoteChatBar(session: session)
+            .card()
+            .frame(minWidth: 360, maxWidth: 900)
+            .frame(maxWidth: .infinity)
+
+            // The side panel
+            if showPanel && roomForPanel {
+                VStack(spacing: 0) {
+                    panelTabs
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
+                    Group {
+                        switch panelTab {
+                        case .notes: myNotes
+                        case .transcript: transcript
+                        case .assistant: AssistantChat(session: session)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                .card()
+                .frame(width: 320)
+                .transition(.opacity)
+            }
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.desk)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 720 } action: { roomForPanel = $0 }
         .onAppear {
-            tab = (!session.enhancedNotes.isEmpty && !live) ? .enhanced : .myNotes
+            tab = .enhanced
+            panelTab = (live || session.enhancedNotes.isEmpty) ? .notes : .assistant
         }
-        .onChange(of: session.enhancedNotes.isEmpty) { _, empty in
-            if !empty && tab == .myNotes && !live { tab = .enhanced }
-        }
+        .onChange(of: live) { _, isLive in if isLive { panelTab = .notes; showPanel = true } }
         .toolbar { toolbar }
         .sheet(isPresented: $quizzing) {
             QuizView(title: session.title, allCards: session.flashcards)
         }
+    }
+
+    private var panelTabs: some View {
+        HStack(spacing: 4) {
+            ForEach(PanelTab.allCases, id: \.self) { t in
+                PillTab(title: t.rawValue, selected: panelTab == t) { panelTab = t }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
     }
 
     // MARK: Header
@@ -310,15 +503,18 @@ struct NoteView: View {
                                 Button(k.label) { session.kind = k; session.template = NoteTemplate.defaultFor(k) }
                             }
                         } label: { chip(session.kind.label, "tag") }
+                        .tint(Theme.color(for: session.kind))
                         Menu {
                             ForEach(NoteTemplate.allCases) { t in
                                 Button { session.template = t } label: { Label(t.label, systemImage: t.icon) }
                             }
                         } label: { chip(session.template.label, session.template.icon) }
+                        .tint(Theme.color(for: session.template))
                         Menu {
                             Button("None") { session.folder = "" }
                             ForEach(folders, id: \.self) { f in Button(f) { session.folder = f } }
-                        } label: { chip(session.folder.isEmpty ? "No folder" : session.folder, "folder") }
+                        } label: { chip(session.folder.isEmpty ? "No folder" : session.folder, session.folder.isEmpty ? "folder" : "folder.fill") }
+                        .tint(session.folder.isEmpty ? Color.secondary : Theme.folderColor(session.folder))
                     }
                     .menuStyle(.button)
                     .buttonStyle(.bordered)
@@ -328,17 +524,19 @@ struct NoteView: View {
                 Spacer(minLength: 8)
                 recorder
             }
+            if live { RecordingBanner() }
             if let err = (live ? controller.errorMessage : nil) ?? (session.processingError.isEmpty ? nil : session.processingError) {
                 Label(err, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
             }
-            Picker("", selection: $tab) {
-                ForEach(tabs, id: \.self) { Text($0.rawValue).tag($0) }
+            if tabs.count > 1 {
+                HStack(spacing: 4) {
+                    ForEach(tabs, id: \.self) { t in
+                        PillTab(title: t.rawValue, selected: tab == t || (t == .enhanced && [.myNotes, .transcript].contains(tab))) { tab = t }
+                    }
+                }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 460)
         }
-        .padding([.horizontal, .top], 20)
+        .padding([.horizontal, .top], 24)
         .padding(.bottom, 12)
     }
 
@@ -436,10 +634,8 @@ struct NoteView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if !session.summary.isEmpty {
-                        Text(session.summary)
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+                        SummaryCard(summary: session.summary, keyPoints: session.keyPoints,
+                                    duration: session.duration, cards: session.flashcards.count)
                     }
                     MarkdownView(markdown: session.enhancedNotes)
                     if enhancing {
@@ -550,6 +746,11 @@ struct NoteView: View {
             .disabled(live || enhancing || (session.userNotes.isEmpty && session.segments.isEmpty))
             .help("Write enhanced notes (choose a template from the menu)")
             ShareLink(item: session.markdown, preview: SharePreview(session.title.isEmpty ? "Note" : session.title))
+            Button { showPanel.toggle() } label: {
+                Label(showPanel ? "Hide panel" : "Show panel", systemImage: "sidebar.right")
+            }
+            .help("Show or hide My notes, Transcript and Assistant (⌥⌘0)")
+            .keyboardShortcut("0", modifiers: [.command, .option])
             Menu {
                 Button("Copy as Markdown") {
                     NSPasteboard.general.clearContents()
@@ -564,7 +765,12 @@ struct NoteView: View {
                     Button("Quiz me") { quizzing = true }
                 }
                 Divider()
-                Button("Delete note", role: .destructive) { controller.delete(session) }
+                if session.deletedAt == nil {
+                    Button("Move to Trash", role: .destructive) { controller.moveToTrash(session) }
+                } else {
+                    Button("Restore") { controller.restore(session) }
+                    Button("Delete for good…", role: .destructive) { controller.pendingDelete = session }
+                }
             } label: { Label("More", systemImage: "ellipsis.circle") }
         }
     }
@@ -580,66 +786,6 @@ struct NoteView: View {
 }
 
 // MARK: - Chat about this note
-
-struct NoteChatBar: View {
-    @Bindable var session: Session
-    private var controller: HamsController { .shared }
-    @State private var text = ""
-    @State private var expanded = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if expanded && !session.chat.isEmpty {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(session.chat) { m in
-                                HStack {
-                                    if m.fromUser { Spacer(minLength: 60) }
-                                    Group {
-                                        if m.text.isEmpty { ProgressView().controlSize(.small) }
-                                        else if m.fromUser { Text(m.text) }
-                                        else { MarkdownView(markdown: m.text) }
-                                    }
-                                    .padding(10)
-                                    .background(m.fromUser ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.1),
-                                                in: RoundedRectangle(cornerRadius: 10))
-                                    .textSelection(.enabled)
-                                    if !m.fromUser { Spacer(minLength: 60) }
-                                }
-                                .id(m.id)
-                            }
-                        }
-                        .padding(12)
-                    }
-                    .frame(height: 240)
-                    .onChange(of: session.chat.last?.text) { proxy.scrollTo(session.chat.last?.id, anchor: .bottom) }
-                }
-                Divider()
-            }
-            HStack(spacing: 8) {
-                Image(systemName: "bubble.left.and.text.bubble.right").foregroundStyle(.secondary)
-                TextField("Ask about this note…  e.g. “Explain the second topic simply”", text: $text)
-                    .textFieldStyle(.plain)
-                    .onSubmit(send)
-                if controller.chatting.contains(session.id) { ProgressView().controlSize(.small) }
-                if !session.chat.isEmpty {
-                    Button { expanded.toggle() } label: { Image(systemName: expanded ? "chevron.down" : "chevron.up") }
-                        .buttonStyle(.borderless)
-                    Button { session.chat = [] } label: { Image(systemName: "trash") }
-                        .buttonStyle(.borderless).help("Clear chat")
-                }
-            }
-            .padding(12)
-        }
-    }
-
-    private func send() {
-        controller.chat(about: session, text)
-        text = ""
-        expanded = true
-    }
-}
 
 // MARK: - Ask all notes
 
@@ -692,5 +838,102 @@ struct AskNotesView: View {
             }
             asking = false
         }
+    }
+}
+
+
+/// The top of the Enhanced tab: summary, key points and quick stats.
+struct SummaryCard: View {
+    let summary: String
+    let keyPoints: [String]
+    let duration: TimeInterval
+    let cards: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles").foregroundStyle(Theme.accent)
+                Text("Summary").font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+                Spacer()
+                if duration > 0 { stat("clock", Session.timestamp(duration)) }
+                if cards > 0 { stat("rectangle.on.rectangle.angled", "\(cards) cards") }
+            }
+            Text(summary).font(.system(size: 14)).fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+            if !keyPoints.isEmpty {
+                FlowLayout(spacing: 6) {
+                    ForEach(Array(keyPoints.prefix(6).enumerated()), id: \.offset) { _, p in
+                        Text(p)
+                            .font(.caption.weight(.medium))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(Theme.page, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hairline, lineWidth: 1))
+                            .foregroundStyle(.primary.opacity(0.8))
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.wash, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func stat(_ icon: String, _ text: String) -> some View {
+        Label(text, systemImage: icon).font(.caption2).foregroundStyle(.secondary)
+    }
+}
+
+/// Wraps its children onto new lines, like tags. A child longer than a line wraps its own text.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    private func fit(_ v: LayoutSubview, _ width: CGFloat) -> CGSize {
+        let ideal = v.sizeThatFits(.unspecified)
+        guard width.isFinite, ideal.width > width else { return ideal }
+        return v.sizeThatFits(ProposedViewSize(width: width, height: nil))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, maxX: CGFloat = 0
+        for v in subviews {
+            let size = fit(v, width)
+            if x > 0 && x + size.width > width { x = 0; y += rowHeight + spacing; rowHeight = 0 }
+            x += size.width + spacing
+            maxX = max(maxX, x - spacing)
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: maxX, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
+        for v in subviews {
+            let size = fit(v, bounds.width)
+            if x > bounds.minX && x + size.width > bounds.maxX { x = bounds.minX; y += rowHeight + spacing; rowHeight = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+    }
+}
+
+
+/// Shown above a note that's in the Trash.
+struct TrashBanner: View {
+    let session: Session
+    private var controller: HamsController { .shared }
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "trash").foregroundStyle(.secondary)
+            Text("This note is in the Trash.").font(.callout)
+            Spacer()
+            Button("Restore") { controller.restore(session) }
+            Button("Delete for good…", role: .destructive) { controller.pendingDelete = session }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(Theme.wash)
     }
 }

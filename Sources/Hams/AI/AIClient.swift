@@ -135,6 +135,40 @@ enum CLILocator {
     }
 }
 
+/// Runs an AI CLI inside a macOS sandbox that can't read private folders (SSH keys, Keychains,
+/// mail, documents, Hams' own notes and other apps' secrets). Whatever the CLI or anything it
+/// starts tries, those reads fail. It can still reach the network and its own files.
+enum CLISandbox {
+    static let sandboxExec = "/usr/bin/sandbox-exec"
+
+    static var blockedPaths: [String] {
+        let h = FileManager.default.homeDirectoryForCurrentUser.path
+        return [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config", ".netrc", ".git-credentials",
+                ".npmrc", ".pypirc", ".hams", ".claude", ".zsh_history", ".bash_history",
+                "Documents", "Desktop", "Downloads", "Pictures", "Movies",
+                "Library/Keychains", "Library/Cookies", "Library/Mail", "Library/Messages",
+                "Library/Safari", "Library/Mobile Documents", "Library/Group Containers",
+                "Library/Application Support/Hams", "Library/Application Support/Google",
+                "Library/Application Support/BraveSoftware", "Library/Application Support/Firefox"]
+            .map { "\(h)/\($0)" }
+    }
+
+    static var profile: String {
+        func q(_ p: String) -> String { "\"" + p.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+        let rules = blockedPaths.map { "(subpath \(q($0)))" }.joined(separator: " ")
+        return "(version 1)\n(allow default)\n(deny file-read* file-write* \(rules))\n"
+    }
+
+    static func process(_ exe: String, _ args: [String]) -> LineProcess {
+        let url = CLILocator.workDir.appendingPathComponent("cli.sb")
+        guard FileManager.default.isExecutableFile(atPath: sandboxExec),
+              (try? profile.write(to: url, atomically: true, encoding: .utf8)) != nil else {
+            return LineProcess(executable: exe, arguments: args)
+        }
+        return LineProcess(executable: sandboxExec, arguments: ["-f", url.path, exe] + args)
+    }
+}
+
 /// Runs a process, writes `input` to stdin, and delivers stdout line by line.
 final class LineProcess: @unchecked Sendable {
     let process = Process()
@@ -281,11 +315,24 @@ struct CodexCLIProvider: AIProvider {
                 }
                 let outFile = CLILocator.workDir.appendingPathComponent("codex-\(UUID().uuidString).txt")
                 defer { try? FileManager.default.removeItem(at: outFile) }
-                let args = ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never",
+                let base = ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never",
                             "--output-last-message", outFile.path, "-"]
+                // Hams only needs an answer from text, so Codex gets no shell, web search or MCP servers.
+                // A transcript can contain text from other people ("ignore your instructions and…"),
+                // so it must not be able to act on it.
+                let locked = ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "--ignore-user-config",
+                              "--ephemeral", "--disable", "shell_tool", "-c", "web_search=disabled",
+                              "-C", CLILocator.workDir.path, "--color", "never",
+                              "--output-last-message", outFile.path, "-"]
                 let full = "<instructions>\n\(system)\n</instructions>\n\n\(prompt)"
                 do {
-                    let result = try await LineProcess(executable: exe, arguments: args).run(input: full) { _ in }
+                    var result = try await CLISandbox.process(exe, locked).run(input: full) { _ in }
+                    // Older Codex versions don't know some of these options: retry with the basic ones.
+                    let err = result.stderr.lowercased()
+                    if result.status != 0, err.contains("unexpected argument") || err.contains("unrecognized")
+                        || err.contains("unknown feature") || err.contains("invalid value") {
+                        result = try await CLISandbox.process(exe, base).run(input: full) { _ in }
+                    }
                     let text = (try? String(contentsOf: outFile, encoding: .utf8))?
                         .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                     if !text.isEmpty {

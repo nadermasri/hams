@@ -45,6 +45,13 @@ final class AppSettings {
         }
     }
 
+    var appearance: AppearanceMode {
+        didSet { d.set(appearance.rawValue, forKey: "appearance"); appearance.apply() }
+    }
+    var accentStyle: AccentStyle { didSet { d.set(accentStyle.rawValue, forKey: "theme") } }
+    var colorfulFolders: Bool { didSet { d.set(colorfulFolders, forKey: "colorfulLabels") } }
+    var notifyWhenReady: Bool { didSet { d.set(notifyWhenReady, forKey: "notifyWhenReady") } }
+
     var overlayOpacity: Double { didSet { d.set(overlayOpacity, forKey: "overlayOpacity") } }
     var hideFromScreenShare: Bool { didSet { d.set(hideFromScreenShare, forKey: "hideFromScreenShare") } }
     var autoAnswer: Bool { didSet { d.set(autoAnswer, forKey: "autoAnswer") } }
@@ -77,6 +84,10 @@ final class AppSettings {
         captureMic = d.object(forKey: "captureMic") as? Bool ?? true
         detectCalls = d.object(forKey: "detectCalls") as? Bool ?? true
         showInDock = d.object(forKey: "showInDock") as? Bool ?? true
+        appearance = AppearanceMode(rawValue: d.string(forKey: "appearance") ?? "") ?? .light
+        accentStyle = AccentStyle(rawValue: d.string(forKey: "theme") ?? "") ?? .hams
+        colorfulFolders = d.object(forKey: "colorfulLabels") as? Bool ?? false
+        notifyWhenReady = d.object(forKey: "notifyWhenReady") as? Bool ?? true
         overlayOpacity = d.object(forKey: "overlayOpacity") as? Double ?? 0.9
         hideFromScreenShare = d.object(forKey: "hideFromScreenShare") as? Bool ?? true
         autoAnswer = d.object(forKey: "autoAnswer") as? Bool ?? true
@@ -113,5 +124,19 @@ enum Keychain {
         var add = base
         add[kSecValueData as String] = Data(value.utf8)
         SecItemAdd(add as CFDictionary, nil)
+    }
+}
+
+
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+    var label: String { switch self { case .system: "Match macOS"; case .light: "Light"; case .dark: "Dark" } }
+    func apply() {
+        NSApp.appearance = switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
     }
 }

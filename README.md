@@ -30,7 +30,10 @@ Press **Record** and type rough notes while Hams listens. When you stop, it turn
 - Works for **classes in the room** (your microphone) and **online calls or classes** (Zoom, Meet, Teams, Webex).
 - Pick a template: **Lecture**, **Meeting**, **1:1**, **Interview** or **Study guide**.
 - **Bookmark** important moments with ★ or **⌥⇧B**, and they get extra weight in the notes.
+- Your notes sit on a clean page, with **My notes**, the **Transcript** and an **Assistant** chat in a side panel next to them.
 - Organize with **folders per course**, search everything, and **ask questions** about one note or all of them.
+- A calm look based on the logo's green and cream, in light or dark. Prefer more colour? Pick another accent or colour-coded folders in **Settings → General**.
+- Deleted notes go to the **Trash**, where you can restore them for 30 days.
 - Transcription runs **on your Mac** in **English and French**.
 
 <img src="docs/images/home.png" width="880" alt="Hams home screen with quick start actions">
@@ -76,8 +79,18 @@ Press **Record** and type rough notes while Hams listens. When you stop, it turn
 If you have [Homebrew](https://brew.sh), run:
 
 ```bash
-brew install --cask nadermasri/hams/hams
+brew tap nadermasri/hams
 ```
+
+```bash
+brew trust nadermasri/hams
+```
+
+```bash
+brew install --cask hams
+```
+
+Newer Homebrew versions ask you to trust a tap before installing from it; that's what the second command does.
 
 ### Option 2: Download
 
@@ -153,8 +166,9 @@ The **Home** screen shows a checklist until everything is ready.
 ### Take notes in class
 1. Press **⌘N** for a new note, or click **Class notes** on the Home screen.
 2. Choose a folder for the course (e.g. *BIO 201*).
-3. Press **Record** and type keywords as the class goes.
+3. Press **Record** and type keywords in **My notes** (the side panel) as the class goes.
 4. Press **Stop**. Your full notes, summary and flashcards appear in a few seconds.
+5. Ask the **Assistant** in the side panel anything about the class. Press **⌥⌘0** to hide or show the panel.
 
 ### Take notes on a call
 Click **Online call or class**. Hams hears both you and the other people. When a Zoom, Meet or Teams call starts, Hams can also offer to start for you.
@@ -173,6 +187,7 @@ Add your resume and the job description in **Settings → Profile**, then start 
 | **⌘R** | Record / stop |
 | **⌘E** | Enhance notes again |
 | **⇧⌘H** | Home |
+| **⌥⌘0** | Show / hide the side panel |
 | **⇧⌘P** | Practice interview |
 | **⌥⇧B** | Bookmark this moment *(works in any app)* |
 | **⌥⇧Space** | Copilot: answer now *(works in any app)* |
@@ -201,6 +216,15 @@ Hams is free. It uses the Claude or ChatGPT subscription you already have, so th
 <summary><b>Where are my notes stored?</b></summary>
 
 Only on your Mac, in `~/Library/Application Support/Hams`. Audio is transcribed on your Mac and is not saved. Only the text of your notes and transcript is sent to the AI to write the notes.
+</details>
+
+<details>
+<summary><b>Is it secure?</b></summary>
+
+- Your notes folder can only be opened by your Mac account, and API keys are kept in the macOS Keychain.
+- The AI only reads text and writes an answer. It can't run commands, and Codex runs in a macOS sandbox that blocks your documents, SSH keys and other private folders, so nothing said on a call can make it read your files.
+- Updates are signed, and Hams refuses any update that isn't.
+- There's no Hams server or account: nothing is collected about you.
 </details>
 
 <details>

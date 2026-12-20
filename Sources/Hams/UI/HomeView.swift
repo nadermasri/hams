@@ -2,11 +2,13 @@ import SwiftUI
 
 /// Shown when no note is selected: quick actions, a setup checklist until everything works, and tips.
 struct HomeView: View {
-    let noteCount: Int
+    let sessions: [Session]
     let newNote: (SessionKind) -> Void
     @Bindable private var status = SetupStatus.shared
     @Bindable private var controller = HamsController.shared
     @AppStorage("hideTips") private var hideTips = false
+
+    private var noteCount: Int { sessions.count }
 
     private var greeting: String {
         let h = Calendar.current.component(.hour, from: .now)
@@ -27,6 +29,8 @@ struct HomeView: View {
 
                 if !status.allReady { checklist }
 
+                if !sessions.isEmpty { WeekStats(sessions: sessions) }
+
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Start").font(.headline)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
@@ -36,19 +40,19 @@ struct HomeView: View {
                             controller.settings.captureSystemAudio = false
                             controller.start(mode: .notes, kind: .classroom)
                         }
-                        ActionCard(icon: "video.fill", color: Theme.blue, title: "Online call or class",
+                        ActionCard(icon: "video.fill", color: Theme.accent, title: "Online call or class",
                                    subtitle: "Zoom, Meet or Teams audio + your mic") {
                             controller.settings.captureMic = true
                             controller.settings.captureSystemAudio = true
                             controller.start(mode: .notes, kind: .call)
                         }
-                        ActionCard(icon: "square.and.pencil", color: Theme.violet, title: "Blank note",
+                        ActionCard(icon: "square.and.pencil", color: Theme.accent, title: "Blank note",
                                    subtitle: "Type now, record later · ⌘N") { newNote(.classroom) }
-                        ActionCard(icon: "person.wave.2.fill", color: .pink, title: "Interview copilot",
+                        ActionCard(icon: "person.wave.2.fill", color: Theme.accent, title: "Interview copilot",
                                    subtitle: "Discreet answers during a live interview") {
                             controller.start(mode: .copilot, kind: .interview)
                         }
-                        ActionCard(icon: "figure.mind.and.body", color: .orange, title: "Practice interview",
+                        ActionCard(icon: "figure.mind.and.body", color: Theme.accent, title: "Practice interview",
                                    subtitle: "Rehearse out loud and get a score · ⇧⌘P") {
                             controller.showWindow("practice")
                         }
@@ -60,13 +64,29 @@ struct HomeView: View {
                     }
                 }
 
+                if !recent.isEmpty { recentNotes }
+
                 if !hideTips { tips }
             }
             .padding(32)
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .background(Theme.desk)
         .onAppear { status.refresh() }
+    }
+
+    private var recent: [Session] { Array(sessions.filter { !$0.title.isEmpty || !$0.summary.isEmpty }.prefix(4)) }
+
+    private var recentNotes: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Jump back in").font(.headline)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12)], spacing: 12) {
+                ForEach(recent) { s in
+                    RecentCard(session: s) { controller.selectedSessionID = s.id }
+                }
+            }
+        }
     }
 
     // MARK: Checklist
@@ -106,8 +126,8 @@ struct HomeView: View {
             .font(.caption)
         }
         .padding(16)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.gradient.opacity(0.5), lineWidth: 1))
+        .card(radius: 14)
+        
     }
 
     private var aiDetail: String {
@@ -141,7 +161,7 @@ struct HomeView: View {
                 HomeTip(icon: "headphones", text: "On calls, **wear headphones** so your mic doesn't pick up the other side.")
             }
             .padding(14)
-            .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 12))
+            .card(radius: 12)
         }
     }
 }
@@ -174,9 +194,10 @@ private struct ActionCard: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.quaternary.opacity(hover ? 0.6 : 0.35), in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(color.opacity(hover ? 0.6 : 0), lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .background(Theme.page, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(hover ? Theme.accent.opacity(0.5) : Theme.hairline, lineWidth: 1))
+            .shadow(color: .black.opacity(hover ? 0.08 : 0.04), radius: hover ? 8 : 4, y: 2)
+                        .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
@@ -239,5 +260,86 @@ struct SetupPill: View {
             .buttonStyle(.plain)
             .padding(.horizontal, 8).padding(.top, 8)
         }
+    }
+}
+
+
+/// "This week" numbers, to make progress visible.
+private struct WeekStats: View {
+    let sessions: [Session]
+
+    private var week: [Session] {
+        let start = Calendar.current.date(byAdding: .day, value: -7, to: .now) ?? .now
+        return sessions.filter { $0.date >= start }
+    }
+
+    var body: some View {
+        let w = week
+        let hours = w.reduce(0) { $0 + $1.duration } / 3600
+        let cards = w.reduce(0) { $0 + $1.flashcards.count }
+        let classes = w.filter { $0.kind == .classroom }.count
+        HStack(spacing: 12) {
+            tile("\(w.count)", "notes this week", "note.text", Theme.accent)
+            tile(hours < 1 ? "\(Int(hours * 60))m" : String(format: "%.1fh", hours), "listened", "waveform", Theme.accent)
+            tile("\(classes)", classes == 1 ? "class" : "classes", "graduationcap.fill", Theme.accent)
+            tile("\(cards)", "flashcards", "rectangle.on.rectangle.angled", Theme.accent)
+        }
+    }
+
+    private func tile(_ value: String, _ label: String, _ icon: String, _ color: Color) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 8).fill(color.gradient))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(value).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(label).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .card(radius: 12)
+    }
+}
+
+private struct RecentCard: View {
+    let session: Session
+    let open: () -> Void
+    @State private var hover = false
+
+    private var color: Color {
+        session.folder.isEmpty ? Theme.color(for: session.kind) : Theme.folderColor(session.folder)
+    }
+
+    var body: some View {
+        Button(action: open) {
+            HStack(alignment: .top, spacing: 12) {
+                if AppSettings.shared.colorfulFolders { RoundedRectangle(cornerRadius: 2).fill(color.gradient).frame(width: 4) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(session.title.isEmpty ? "Untitled note" : session.title)
+                        .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(session.summary.isEmpty ? session.userNotes : session.summary)
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
+                    HStack(spacing: 6) {
+                        Text(session.date.formatted(.relative(presentation: .named)))
+                        if !session.folder.isEmpty {
+                            Text(session.folder).foregroundStyle(color)
+                        }
+                    }
+                    .font(.caption2).foregroundStyle(.tertiary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(Theme.page, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(hover ? Theme.accent.opacity(0.5) : Theme.hairline, lineWidth: 1))
+            .shadow(color: .black.opacity(hover ? 0.08 : 0.04), radius: hover ? 8 : 4, y: 2)
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
     }
 }

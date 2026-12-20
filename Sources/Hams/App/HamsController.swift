@@ -25,6 +25,8 @@ final class HamsController {
     private(set) var volatileMe = ""
     private(set) var volatileThem = ""
     var errorMessage: String?
+    /// A note waiting for the user to confirm its deletion.
+    var pendingDelete: Session?
     /// Live input levels (0…1) for the recording meters.
     var micLevel: Double = 0
     var systemLevel: Double = 0
@@ -67,6 +69,8 @@ final class HamsController {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Hams", isDirectory: true)
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        // Notes, transcripts and flashcards are private: only your account can open the folder.
+        Self.makePrivate(support)
         let config = ModelConfiguration(url: Demo.isOn ? Demo.storeURL : support.appendingPathComponent("Hams.store"))
         do {
             container = try ModelContainer(for: Session.self, configurations: config)
@@ -74,6 +78,21 @@ final class HamsController {
             fatalError("Hams could not open its database: \(error)")
         }
         if Demo.isOn { Demo.seed(container.mainContext) }
+        Self.makePrivate(support)
+        Self.makePrivate(CLILocator.workDir)
+    }
+
+    /// Owner-only permissions: folder 700, files inside 600.
+    static func makePrivate(_ dir: URL) {
+        let fm = FileManager.default
+        try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] {
+            let path = dir.appendingPathComponent(name).path
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue {
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+            }
+        }
     }
 
     func boot() {
@@ -89,6 +108,13 @@ final class HamsController {
     }
 
     var elapsed: TimeInterval { Date().timeIntervalSince(startDate) }
+    var hearingMic: Bool { mic != nil }
+    var hearingCall: Bool { system != nil }
+    /// The newest words heard, for the live banner.
+    var latestLine: String {
+        let live = [volatileThem, volatileMe].first { !$0.isEmpty }
+        return live ?? segments.last?.text ?? ""
+    }
     var isRecording: Bool { isRunning || isStarting }
 
     func isLive(_ session: Session) -> Bool { isRecording && liveSession?.id == session.id }
@@ -111,10 +137,39 @@ final class HamsController {
         return try? context.fetch(FetchDescriptor<Session>(predicate: #Predicate { $0.id == id })).first
     }
 
+    /// Moves a note to the Trash. It can be restored for 30 days.
+    func moveToTrash(_ session: Session) {
+        if isLive(session) { stop() }
+        if selectedSessionID == session.id { selectedSessionID = nil }
+        session.deletedAt = .now
+        try? context.save()
+    }
+
+    func restore(_ session: Session) {
+        session.deletedAt = nil
+        try? context.save()
+    }
+
+    /// Deletes a note for good.
     func delete(_ session: Session) {
         if isLive(session) { stop() }
         if selectedSessionID == session.id { selectedSessionID = nil }
         context.delete(session)
+        try? context.save()
+    }
+
+    func emptyTrash() {
+        let trashed = (try? context.fetch(FetchDescriptor<Session>(predicate: #Predicate { $0.deletedAt != nil }))) ?? []
+        if let id = selectedSessionID, trashed.contains(where: { $0.id == id }) { selectedSessionID = nil }
+        trashed.forEach { context.delete($0) }
+        try? context.save()
+    }
+
+    /// Clears notes that have been in the Trash for more than 30 days.
+    func purgeOldTrash() {
+        let cutoff = Date.now.addingTimeInterval(-30 * 24 * 3600)
+        let old = (try? context.fetch(FetchDescriptor<Session>(predicate: #Predicate { $0.deletedAt != nil }))) ?? []
+        for s in old where (s.deletedAt ?? .now) < cutoff { context.delete(s) }
         try? context.save()
     }
 
@@ -429,6 +484,7 @@ final class HamsController {
                     session.actionItems = notes.actionItems ?? []
                     if let cards = notes.flashcards, !cards.isEmpty { session.flashcards = cards }
                 }
+                Notifier.notesReady(session)
             } catch {
                 if reply.isEmpty { session.enhancedNotes = previous }
                 session.processingError = error.localizedDescription

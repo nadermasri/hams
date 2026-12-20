@@ -128,6 +128,8 @@ final class Session {
     var enhancedNotes: String = ""
     /// Folder / course name ("" = none).
     var folder: String = ""
+    /// Set when the note is moved to the Trash; nil for normal notes.
+    var deletedAt: Date? = nil
     var templateRaw: String = NoteTemplate.auto.rawValue
     var chatData: Data = Data()
 
