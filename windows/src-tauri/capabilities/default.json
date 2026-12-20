@@ -1,0 +1,24 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Hams windows: main, Copilot overlay, call prompt",
+  "windows": [
+    "main",
+    "overlay",
+    "prompt"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-set-focus",
+    "core:window:allow-close",
+    "opener:default",
+    "dialog:default",
+    "notification:default",
+    "updater:default",
+    "process:default",
+    "autostart:default"
+  ]
+}

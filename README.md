@@ -70,6 +70,8 @@ Press **Record** and type rough notes while Hams listens. When you stop, it turn
 | **macOS** | 26 Tahoe or newer |
 | **AI** | An **Anthropic or OpenAI API key**, or Claude Code / Codex CLI signed in with your own account |
 
+> **On Windows?** There's a Windows version with the same features, for Windows 10 or 11 (64-bit). Download `Hams_x.y.z_x64-setup.exe` from the newest **Hams for Windows** release on the [releases page](https://github.com/nadermasri/hams/releases). See [windows/README.md](windows/README.md).
+
 ---
 
 ## 📥 Install
