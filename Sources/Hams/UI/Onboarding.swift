@@ -197,7 +197,7 @@ struct OnboardingView: View {
 
     private var connectAI: some View {
         VStack(alignment: .leading, spacing: 12) {
-            title("Connect your AI", "Hams uses your own Claude or ChatGPT subscription through its official app for Terminal. No API key or extra cost.")
+            title("Connect your AI", "Hams works with Claude or ChatGPT using your own account: an API key, or Claude Code / Codex signed in on this Mac.")
 
             SetupRow(icon: "sparkle", title: "Claude Code",
                      detail: status.claudePath == nil ? "Not installed. Install it, then sign in once." : "Installed. Signed in with your Claude Pro or Max plan?",

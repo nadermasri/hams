@@ -136,7 +136,7 @@ struct HomeView: View {
         case .failed(let m): m
         case .checking: "Asking the AI to say hello…"
         case .unknown: status.hasCLI ? "Claude Code or Codex is installed. Press Test to check you're signed in."
-                                     : "Install Claude Code (or Codex) and sign in with your subscription."
+                                     : "Add an API key, or sign in to Claude Code or Codex with your own account."
         }
     }
 

@@ -55,8 +55,8 @@ Press **Record** and type rough notes while Hams listens. When you stop, it turn
 - Uses **your resume and the job description** to tailor answers.
 - **Practice mode**: Hams asks you questions out loud, you answer by speaking, and it scores your answer and suggests a stronger one.
 
-### 🔒 Private, and no extra cost
-- Uses **your own Claude or ChatGPT subscription**. No API key, no extra bill.
+### 🔒 Private
+- Works with **Claude or ChatGPT**, using your own Anthropic or OpenAI account.
 - Your notes and recordings **stay on your Mac**. Only text is sent to the AI you choose.
 - **Updates itself** when a new version is released.
 
@@ -68,7 +68,7 @@ Press **Record** and type rough notes while Hams listens. When you stop, it turn
 |---|---|
 | **Mac** | Apple Silicon (M1 or newer) |
 | **macOS** | 26 Tahoe or newer |
-| **AI** | One of: a **Claude** Pro/Max plan, a **ChatGPT** Plus/Pro plan, or an Anthropic / OpenAI API key |
+| **AI** | An **Anthropic or OpenAI API key**, or Claude Code / Codex CLI signed in with your own account |
 
 ---
 
@@ -126,9 +126,11 @@ A welcome guide walks you through these steps the first time you open Hams. You 
 
 ### 1. Connect your AI
 
-Hams talks to Claude or ChatGPT through their official command-line apps, so it uses the plan you already pay for.
+Pick one of these. Whichever you use, it's your own account, so follow your provider's terms and don't share logins.
 
-**Claude (recommended)**: install Claude Code, then sign in once:
+**API key (recommended)**: create a key in the [Anthropic Console](https://console.anthropic.com) or on the [OpenAI platform](https://platform.openai.com/api-keys), then paste it in **Settings → AI**. It's stored in your Mac's Keychain, and you pay the provider for what you use.
+
+**Claude Code**: if you already use Claude Code yourself, Hams can run it on your Mac. Install it and sign in once:
 
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash
@@ -140,9 +142,9 @@ claude
 
 Inside Claude, type `/login` and sign in with your Claude account. Then close it.
 
-**ChatGPT**: install the [Codex CLI](https://github.com/openai/codex) and run `codex login`.
+**Codex CLI**: if you already use Codex, install the [Codex CLI](https://github.com/openai/codex) and run `codex login`.
 
-**API key**: paste an Anthropic or OpenAI key in **Settings → AI**. It's stored in your Mac's Keychain.
+Claude Code and Codex are governed by Anthropic's and OpenAI's own terms for those tools, including any usage limits on your plan. Hams doesn't see or store your login.
 
 Press **Test connection** in the welcome guide (or Settings → AI) to make sure it works.
 
@@ -209,7 +211,7 @@ With Homebrew, `brew upgrade --cask hams` works too.
 <details>
 <summary><b>Does it cost anything?</b></summary>
 
-Hams is free. It uses the Claude or ChatGPT subscription you already have, so there's no extra cost. With an API key you pay your provider for what you use.
+Hams itself is free. The AI is billed by your provider: with an API key you pay Anthropic or OpenAI for what you use (a class's notes usually cost a few cents). If you use Claude Code or Codex, it counts against that account under its own terms.
 </details>
 
 <details>

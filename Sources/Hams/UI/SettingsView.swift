@@ -33,7 +33,7 @@ struct AISettingsTab: View {
                     Text(testResult).font(.caption).lineLimit(3)
                 }
             }
-            Section("Subscription CLIs") {
+            Section("Command-line apps") {
                 TextField("Claude CLI path", text: $s.claudePath, prompt: Text(CLILocator.find("claude", override: "") ?? "not found — install Claude Code"))
                 TextField("Claude model for notes (optional)", text: $s.claudeCLIModel, prompt: Text("default · e.g. opus, sonnet"))
                 TextField("Claude model for live Copilot", text: $s.copilotCLIModel, prompt: Text("haiku (fastest)"))
@@ -56,8 +56,8 @@ struct AISettingsTab: View {
 
     private var help: String {
         switch s.provider {
-        case .claudeCLI: "Uses your Claude Pro/Max subscription via Claude Code. Sign in once in Terminal: run `claude`, then /login."
-        case .codexCLI: "Uses your ChatGPT Plus/Pro subscription via the Codex CLI. Sign in once in Terminal: `codex login`."
+        case .claudeCLI: "Runs Claude Code on your Mac with your own account, under Anthropic's terms for it. Sign in once in Terminal: run `claude`, then /login."
+        case .codexCLI: "Runs the Codex CLI on your Mac with your own account, under OpenAI's terms for it. Sign in once in Terminal: `codex login`."
         case .anthropicAPI: "Pay-as-you-go with your own Anthropic API key."
         case .openAIAPI: "Pay-as-you-go with your own OpenAI API key."
         }

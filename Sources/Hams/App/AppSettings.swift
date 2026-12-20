@@ -8,8 +8,8 @@ enum ProviderKind: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .claudeCLI: "Claude (Claude Code CLI, subscription)"
-        case .codexCLI: "ChatGPT (Codex CLI, subscription)"
+        case .claudeCLI: "Claude (Claude Code CLI)"
+        case .codexCLI: "ChatGPT (Codex CLI)"
         case .anthropicAPI: "Anthropic API key"
         case .openAIAPI: "OpenAI API key"
         }
