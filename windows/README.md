@@ -1,6 +1,6 @@
 # Hams for Windows
 
-The Windows version of Hams: record a class or a call, and Hams writes the notes. It has the same features as the Mac app: enhanced notes, flashcards and a quiz, asking across all your notes, course study guides, and the interview Copilot. Your notes are stored only on the PC.
+The Windows version of Hams: record a class or a call, and Hams writes the notes. It has the same features as the Mac app: enhanced notes, flashcards and a quiz, asking across all your notes, course study guides, and interview practice. Your notes are stored only on the PC.
 
 Needs Windows 10 or 11 (64-bit).
 
@@ -12,11 +12,11 @@ Needs Windows 10 or 11 (64-bit).
 - **Call detection:** when an app starts using the microphone (Zoom, Teams, Webex, Slack, Discord, or a browser for Meet), Hams offers to take notes.
 - **Ask your notes:** ask a question across every class and call, and get the answer with the notes it came from.
 - **Study guide:** one guide for a whole course folder.
-- **Interview Copilot:** a small window that listens to the interviewer and suggests short answer points, using your resume and the job description. It's hidden from screen sharing and recordings.
 - **Practice interview:** Hams asks questions out loud, you answer, and it scores the answer and shows a stronger one.
+- **Interview Copilot:** a small window with talking points from your resume, for mock interviews or conversations where AI help is allowed. It's left out of screen shares by default; you can change that in Settings › Copilot. Don't use it in exams, or in interviews that don't allow AI help.
 - **Export:** copy as Markdown, save as Markdown or PDF, or export flashcards for Anki.
 - **Library:** types, folders, search over notes and transcripts, a right-click menu, and a Trash that empties itself after 30 days.
-- **Tray and shortcuts:** Hams stays in the tray by the clock. **Alt+Shift+Space** answers what was just asked, **Alt+Shift+H** shows or hides the Copilot, **Alt+Shift+B** marks a moment. In the app, **Ctrl+N** makes a note, **Ctrl+F** searches, **Ctrl+Alt+0** shows or hides the side panel, and **Delete** moves the open note to the Trash.
+- **Tray and shortcuts:** Hams stays in the tray by the clock. **Alt+Shift+Space** shows talking points for what was just asked, **Alt+Shift+H** shows or hides the Copilot, **Alt+Shift+B** marks a moment. In the app, **Ctrl+N** makes a note, **Ctrl+F** searches, **Ctrl+Alt+0** shows or hides the side panel, and **Delete** moves the open note to the Trash.
 - **AI:** an Anthropic or OpenAI API key (stored in Windows Credential Manager). Claude Code or Codex also work if they're installed and signed in; Hams runs them with no tools. Check that your plan's terms allow use in other apps; an API key is the safer choice.
 - **Updates:** Hams checks for new versions and installs them when you agree.
 

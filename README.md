@@ -4,10 +4,10 @@
 
 # Hams
 
-**The quiet AI note-taker for classes, calls and interviews.**
+**The quiet AI note-taker for classes and calls.**
 
 Hams listens while you type a few keywords. When you stop, it writes clean notes,<br>
-a summary and flashcards. In interviews, it whispers short answers in an overlay nobody else sees.
+a summary and flashcards. It also helps you practice for interviews, out loud.
 
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-black?logo=apple)](#-mac)
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#-windows)
@@ -50,11 +50,11 @@ Press **Record** and type rough notes while Hams listens. When you stop, it turn
   <img src="docs/images/quiz.png" width="300" alt="Quiz mode">
 </p>
 
-### 💬 Interview copilot
-- Hears the interviewer's question and shows a **short answer** in a small floating overlay.
-- The overlay is **hidden from screen sharing and recordings**. **⌥⇧H** hides it instantly.
-- Uses **your resume and the job description** to tailor answers.
-- **Practice mode**: Hams asks you questions out loud, you answer by speaking, and it scores your answer and suggests a stronger one.
+### 💬 Interview practice
+- **Practice interview**: Hams asks you questions out loud, you answer by speaking, and it scores your answer and suggests a stronger one.
+- Questions and feedback are based on **your resume and the job description**.
+- Every practice session is saved as a note, so you can see what to work on.
+- **Copilot** shows short talking points from your own resume during a mock interview or a conversation where AI help is allowed.
 
 ### 🔒 Private
 - Works with **Claude or ChatGPT**, using your own Anthropic or OpenAI account.
@@ -205,8 +205,12 @@ Click **Online call or class**. Hams hears both you and the other people. When a
 ### Study for an exam
 Open the **Flashcards** tab and press **Quiz me**, or select a course folder and press **Course study guide**.
 
-### Get help in an interview
-Add your resume and the job description in **Settings → Profile**, then start **Interview copilot** from the Home screen, the menu bar on Mac, or the tray on Windows. Answers appear in the overlay as questions are asked. Rehearse beforehand with **Practice interview** (**⇧⌘P** on Mac).
+### Prepare for an interview
+Add your resume and the job description in **Settings → Profile**, then start **Practice interview** (**⇧⌘P** on Mac). Answer out loud, read the feedback, and try again.
+
+To rehearse with a friend, start **Interview copilot** from the Home screen, the menu bar on Mac, or the tray on Windows. Talking points appear in a small window as they ask questions.
+
+> **Use it fairly.** Only use Copilot in a real interview if the interviewer allows AI help, and never in an exam or graded test. Tell people when you're recording them.
 
 ### Keyboard shortcuts
 
@@ -221,8 +225,8 @@ Add your resume and the job description in **Settings → Profile**, then start 
 | **⇧⌘P** | | Practice interview |
 | | **Delete** | Move the open note to the Trash |
 | **⌥⇧B** | **Alt+Shift+B** | Bookmark this moment *(works in any app)* |
-| **⌥⇧Space** | **Alt+Shift+Space** | Copilot: answer now *(works in any app)* |
-| **⌥⇧H** | **Alt+Shift+H** | Copilot: show / hide the overlay *(works in any app)* |
+| **⌥⇧Space** | **Alt+Shift+Space** | Copilot: show talking points *(works in any app)* |
+| **⌥⇧H** | **Alt+Shift+H** | Copilot: show / hide its window *(works in any app)* |
 
 > 💡 **Tip:** on calls, wear headphones so your microphone doesn't pick up the other side twice.
 
@@ -275,9 +279,9 @@ Open Terminal (PowerShell on Windows), run `claude`, type `/login` and sign in a
 </details>
 
 <details>
-<summary><b>Can people see the copilot overlay when I share my screen?</b></summary>
+<summary><b>Can I use Copilot in a real interview or exam?</b></summary>
 
-No. The overlay is excluded from screen sharing and recordings by default, on Mac and Windows. You can change this in Settings (General on Mac, Copilot on Windows).
+Only if the people running it allow AI help. Many companies and schools don't, so ask first. If they agree, you can make the Copilot window visible when you share your screen: it's left out by default, and you can change that in Settings (General on Mac, Copilot on Windows).
 </details>
 
 <details>
@@ -337,7 +341,7 @@ For Windows: bump `version` in `windows/src-tauri/tauri.conf.json` and `windows/
 | `Sources/Hams/Audio` | Microphone and system audio capture |
 | `Sources/Hams/Transcription` | On-device live transcription |
 | `Sources/Hams/AI` | Claude Code, Codex and API providers, prompts |
-| `Sources/Hams/Copilot` | Interview overlay and practice mode |
+| `Sources/Hams/Copilot` | Interview practice and Copilot window |
 | `Sources/Hams/Notes` | Data models and demo notes |
 | `Sources/Hams/UI` | Notes window, home, welcome guide, study tools, settings, menu bar |
 </details>

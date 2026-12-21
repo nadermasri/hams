@@ -4,7 +4,7 @@ cask "hams" do
 
   url "https://github.com/nadermasri/hams/releases/download/v#{version}/Hams-#{version}.zip"
   name "Hams"
-  desc "AI note-taker for classes and calls, with a discreet interview copilot"
+  desc "AI note-taker for classes and calls, with interview practice"
   homepage "https://github.com/nadermasri/hams"
 
   livecheck do

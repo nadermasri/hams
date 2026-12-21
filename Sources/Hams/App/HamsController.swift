@@ -18,6 +18,8 @@ final class HamsController {
     // Recording state
     private(set) var isRunning = false
     private(set) var isStarting = false
+    /// Stop was pressed and the last words are still being transcribed.
+    private(set) var isStopping = false
     private(set) var mode: HamsMode = .notes
     private(set) var kind: SessionKind = .call
     private(set) var startDate = Date()
@@ -28,10 +30,19 @@ final class HamsController {
     /// A note waiting for the user to confirm its deletion.
     var pendingDelete: Session?
     /// Live input levels (0…1) for the recording meters.
-    var micLevel: Double = 0
-    var systemLevel: Double = 0
+    var micLevel: Double = 0 { didSet { if micLevel > Self.audible { heardSound = true } } }
+    var systemLevel: Double = 0 { didSet { if systemLevel > Self.audible { heardSound = true } } }
+    /// Levels above this count as sound rather than silence.
+    static let audible = 0.08
+    /// Any sound at all since the recording started.
+    private(set) var heardSound = false
+    /// Several seconds in and still silent: probably muted or the wrong microphone.
+    private(set) var seemsSilent = false
     /// The note the current recording belongs to.
     private(set) var liveSession: Session?
+
+    /// Notes about to be deleted for good. Windows stop showing them first.
+    private(set) var removing: Set<UUID> = []
 
     // AI work in progress, by session id.
     private(set) var enhancing: Set<UUID> = []
@@ -115,7 +126,7 @@ final class HamsController {
         let live = [volatileThem, volatileMe].first { !$0.isEmpty }
         return live ?? segments.last?.text ?? ""
     }
-    var isRecording: Bool { isRunning || isStarting }
+    var isRecording: Bool { isRunning || isStarting || isStopping }
 
     func isLive(_ session: Session) -> Bool { isRecording && liveSession?.id == session.id }
 
@@ -153,24 +164,37 @@ final class HamsController {
     /// Deletes a note for good.
     func delete(_ session: Session) {
         if isLive(session) { stop() }
-        if selectedSessionID == session.id { selectedSessionID = nil }
-        context.delete(session)
-        try? context.save()
+        remove([session])
+    }
+
+    /// Deletes notes, after giving the windows a moment to stop showing them. Deleting a note
+    /// that's still on screen crashes the app.
+    private func remove(_ sessions: [Session]) {
+        let sessions = sessions.filter { !$0.isGone }
+        let ids = Set(sessions.map(\.id))
+        guard !ids.isEmpty else { return }
+        if let id = selectedSessionID, ids.contains(id) { selectedSessionID = nil }
+        removing.formUnion(ids)
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            // Still finishing a recording into one of them: let that end first.
+            while let live = liveSession, ids.contains(live.id) { try? await Task.sleep(for: .milliseconds(200)) }
+            for s in sessions where !s.isGone { context.delete(s) }
+            try? context.save()
+            removing.subtract(ids)
+        }
     }
 
     func emptyTrash() {
         let trashed = (try? context.fetch(FetchDescriptor<Session>(predicate: #Predicate { $0.deletedAt != nil }))) ?? []
-        if let id = selectedSessionID, trashed.contains(where: { $0.id == id }) { selectedSessionID = nil }
-        trashed.forEach { context.delete($0) }
-        try? context.save()
+        remove(trashed)
     }
 
     /// Clears notes that have been in the Trash for more than 30 days.
     func purgeOldTrash() {
         let cutoff = Date.now.addingTimeInterval(-30 * 24 * 3600)
         let old = (try? context.fetch(FetchDescriptor<Session>(predicate: #Predicate { $0.deletedAt != nil }))) ?? []
-        for s in old where (s.deletedAt ?? .now) < cutoff { context.delete(s) }
-        try? context.save()
+        remove(old.filter { ($0.deletedAt ?? .now) < cutoff })
     }
 
     func showMainWindow(selecting session: Session? = nil) {
@@ -206,6 +230,8 @@ final class HamsController {
         segments = note.segments
         exchanges = note.exchanges
         startDate = Date().addingTimeInterval(-note.duration)
+        note.processingError = ""
+        heardSound = false; seemsSilent = false
         volatileMe = ""; volatileThem = ""; errorMessage = nil
         currentQuestion = ""; currentAnswer = ""; answerError = nil; pendingThem = []
         isStarting = true
@@ -221,22 +247,29 @@ final class HamsController {
                 if useMic {
                     let t = LiveTranscriber()
                     t.onResult = { [weak self] text, final in
-                        Task { @MainActor in self?.handle(text: text, final: final, speaker: .me) }
+                        self?.handle(text: text, final: final, speaker: .me)
                     }
+                    meTranscriber = t   // set first, so it's shut down if something below fails
                     try await t.start(localeID: language)
                     let m = MicCapture()
+                    m.onLost = { [weak self] in
+                        self?.errorMessage = "The microphone stopped working. Check System Settings › Sound › Input, then stop and press Resume."
+                    }
                     let meter = LevelTracker { v in Task { @MainActor in HamsController.shared.micLevel = v } }
                     try await m.start { buffer in t.append(buffer); meter.process(buffer) }
-                    meTranscriber = t; mic = m
+                    mic = m
                 }
                 if useSystem {
                     let t = LiveTranscriber()
                     t.onResult = { [weak self] text, final in
-                        Task { @MainActor in self?.handle(text: text, final: final, speaker: .them) }
+                        self?.handle(text: text, final: final, speaker: .them)
                     }
                     do {
                         try await t.start(localeID: language)
                         let s = SystemAudioCapture()
+                        s.onLost = { [weak self] in
+                            self?.errorMessage = "Hams stopped hearing the call audio. Stop, then press Resume to continue."
+                        }
                         let meter = LevelTracker { v in Task { @MainActor in HamsController.shared.systemLevel = v } }
                         try await s.start { buffer in t.append(buffer); meter.process(buffer) }
                         themTranscriber = t; system = s
@@ -251,19 +284,20 @@ final class HamsController {
                     // Stop was pressed while we were still starting up.
                     stopRequested = false
                     await teardownAudio()
-                    isStarting = false
                     flushVolatile()
                     finishSession()
+                    isStarting = false; isStopping = false
                     return
                 }
                 isRunning = true
+                watchForSilence()
             } catch {
                 errorMessage = Self.friendly(error)
                 stopRequested = false
                 await teardownAudio()
-                finishSession()   // keeps the note if it has anything, deletes it if empty
+                finishSession(failed: errorMessage)
             }
-            isStarting = false
+            isStarting = false; isStopping = false
         }
     }
 
@@ -278,15 +312,37 @@ final class HamsController {
     }
 
     func stop() {
-        guard isRecording else { return }
+        guard isRecording, !isStopping else { return }
+        isStopping = true   // still "recording" until the note is saved, so nothing else can start
         if isStarting && !isRunning { stopRequested = true; return }   // the start task finishes up
         isRunning = false
         autoAnswerTask?.cancel()
         Task {
             await teardownAudio()
-            isStarting = false
             flushVolatile()
             finishSession()
+            isStopping = false
+        }
+    }
+
+    /// Hams is quitting: save what was heard so far.
+    func saveBeforeQuit() {
+        guard isRecording else { return }
+        flushVolatile()
+        syncLiveSession()
+    }
+
+    /// Warns early when nothing is coming in, instead of after a whole silent class.
+    private func watchForSilence() {
+        let started = startDate
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard let self, self.isRunning, self.startDate == started else { return }
+            while self.isRunning, self.startDate == started, !self.heardSound {
+                self.seemsSilent = true
+                try? await Task.sleep(for: .seconds(1))
+            }
+            if self.startDate == started { self.seemsSilent = false }
         }
     }
 
@@ -306,28 +362,36 @@ final class HamsController {
     }
 
     private func syncLiveSession() {
-        guard let s = liveSession else { return }
+        guard let s = liveSession, !s.isGone else { return }
         s.segments = segments
         s.exchanges = exchanges
         s.duration = elapsed
         try? context.save()
     }
 
-    private func finishSession() {
+    /// Saves the recording into its note and starts writing the notes. `failed` is why it couldn't start.
+    private func finishSession(failed: String? = nil) {
         guard let s = liveSession else { return }
         syncLiveSession()
         liveSession = nil
+        guard !s.isGone else { return }
         let empty = s.segments.isEmpty && s.exchanges.isEmpty
             && s.userNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if empty {
-            if selectedSessionID == s.id { selectedSessionID = nil }
-            context.delete(s)
+            if s.mode == .copilot { remove([s]); return }
+            // Keep the note open and say what happened, so it can be tried again.
+            s.duration = 0
+            s.processingError = failed ?? (heardSound
+                ? "Hams didn't catch any words. Try again a little closer to the speaker, and check the language in Settings."
+                : "Hams didn't hear anything. Check that the right microphone is picked in System Settings › Sound › Input, then press Record.")
             try? context.save()
             return
         }
+        if let failed { s.processingError = failed }
         if s.title.isEmpty { s.title = "\(s.kind.label) · \(s.date.formatted(date: .abbreviated, time: .shortened))" }
         try? context.save()
-        if !s.segments.isEmpty || !s.userNotes.isEmpty { enhance(s) }
+        // Nothing new to write from if recording failed, and no point for a note in the Trash.
+        if failed == nil, s.deletedAt == nil { enhance(s) }
     }
 
     // MARK: Transcription
@@ -348,7 +412,7 @@ final class HamsController {
             segments.append(Segment(speaker: speaker, text: text, time: elapsed))
             if speaker == .them && mode == .copilot { themFinished(text) }
             unsavedFinals += 1
-            if unsavedFinals >= 10 { unsavedFinals = 0; syncLiveSession() }   // autosave
+            if unsavedFinals >= 4 { unsavedFinals = 0; syncLiveSession() }   // autosave
         } else {
             if speaker == .me { volatileMe = text } else { volatileThem = text }
         }
@@ -468,9 +532,11 @@ final class HamsController {
             do {
                 for try await chunk in AIClient.shared.stream(system: system, prompt: prompt, effort: .medium) {
                     reply += chunk
+                    guard !session.isGone else { return }
                     // Show the notes as they are written (everything before the metadata marker).
                     session.enhancedNotes = NotesResult.notesPart(reply)
                 }
+                guard !session.isGone else { return }
                 let notes = NotesResult.metaPart(reply)
                 if notes == nil {
                     session.processingError = "Notes were written, but the summary and flashcards couldn't be read."
@@ -486,6 +552,7 @@ final class HamsController {
                 }
                 Notifier.notesReady(session)
             } catch {
+                guard !session.isGone else { return }
                 if reply.isEmpty { session.enhancedNotes = previous }
                 session.processingError = error.localizedDescription
             }
@@ -522,6 +589,7 @@ final class HamsController {
     }
 
     private func update(_ session: Session, reply id: UUID, text: String) {
+        guard !session.isGone else { return }
         var thread = session.chat
         if let i = thread.firstIndex(where: { $0.id == id }) { thread[i].text = text }
         session.chat = thread

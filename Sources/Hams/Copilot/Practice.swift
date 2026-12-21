@@ -79,11 +79,9 @@ final class PracticeController {
             do {
                 let t = LiveTranscriber()
                 t.onResult = { [weak self] text, final in
-                    Task { @MainActor in
-                        guard let self else { return }
-                        if final { self.liveAnswer += (self.liveAnswer.isEmpty ? "" : " ") + text; self.volatileAnswer = "" }
-                        else { self.volatileAnswer = text }
-                    }
+                    guard let self else { return }
+                    if final { self.liveAnswer += (self.liveAnswer.isEmpty ? "" : " ") + text; self.volatileAnswer = "" }
+                    else { self.volatileAnswer = text }
                 }
                 try await t.start(localeID: settings.language)
                 let m = MicCapture()

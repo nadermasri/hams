@@ -7,9 +7,11 @@ enum LibraryItem: Hashable {
 }
 
 struct MainWindowView: View {
-    @Query(sort: \Session.date, order: .reverse) private var allSessions: [Session]
+    @Query(sort: \Session.date, order: .reverse) private var stored: [Session]
     @State private var confirmEmptyTrash = false
 
+    /// Every note, except ones being deleted right now (isGone must be checked first).
+    private var allSessions: [Session] { stored.filter { !$0.isGone && !controller.removing.contains($0.id) } }
     /// Notes that aren't in the Trash.
     private var sessions: [Session] { allSessions.filter { $0.deletedAt == nil } }
     private var trashed: [Session] { allSessions.filter { $0.deletedAt != nil } }
@@ -423,6 +425,11 @@ struct NoteView: View {
     @State private var roomForPanel = true
 
     var body: some View {
+        // Never read a deleted note: SwiftData would abort the app.
+        if session.isGone { Color.clear } else { content }
+    }
+
+    private var content: some View {
         HStack(alignment: .top, spacing: 16) {
             // The page
             VStack(spacing: 0) {
@@ -550,7 +557,7 @@ struct NoteView: View {
                 Circle().fill(.red).frame(width: 8, height: 8)
                     .symbolEffect(.pulse)
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(controller.isStarting ? "Starting…" : Session.timestamp(controller.elapsed)).monospacedDigit()
+                    Text(controller.isStopping ? "Finishing…" : controller.isStarting ? "Starting…" : Session.timestamp(controller.elapsed)).monospacedDigit()
                 }
                 LevelMeter(level: max(controller.micLevel, controller.systemLevel))
                     .help("Input level. If this stays flat, Hams isn't hearing anything.")
@@ -558,6 +565,7 @@ struct NoteView: View {
                     .help("Bookmark this moment (⌥⇧B)")
                 Button { controller.stop() } label: { Label("Stop", systemImage: "stop.fill") }
                     .buttonStyle(.borderedProminent).tint(.red)
+                    .disabled(controller.isStopping)
             }
             .fixedSize()
         } else if controller.isRecording {

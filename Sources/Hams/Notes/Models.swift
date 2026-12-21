@@ -140,6 +140,10 @@ final class Session {
         self.templateRaw = NoteTemplate.defaultFor(kind).rawValue
     }
 
+    /// True once the note has been deleted. Reading any other property then crashes the app
+    /// (SwiftData aborts), so check this first in code that can outlive the note.
+    var isGone: Bool { isDeleted || modelContext == nil }
+
     var mode: HamsMode { HamsMode(rawValue: modeRaw) ?? .notes }
     var kind: SessionKind {
         get { SessionKind(rawValue: kindRaw) ?? .call }

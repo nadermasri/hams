@@ -14,7 +14,8 @@ enum TranscriberError: LocalizedError {
 /// On-device live transcription for one audio source, using Apple's SpeechAnalyzer (macOS 26+).
 final class LiveTranscriber: @unchecked Sendable {
     /// Called with (text, isFinal). Volatile (non-final) results are replaced by later ones.
-    var onResult: (@Sendable (String, Bool) -> Void)?
+    /// Runs on the main thread, in order, and `stop()` returns only after the last one was handled.
+    var onResult: (@MainActor @Sendable (String, Bool) -> Void)?
 
     private var analyzer: SpeechAnalyzer?
     private var continuation: AsyncStream<AnalyzerInput>.Continuation?
@@ -47,7 +48,8 @@ final class LiveTranscriber: @unchecked Sendable {
             do {
                 for try await result in transcriber.results {
                     let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-                    self?.onResult?(text, result.isFinal)
+                    let isFinal = result.isFinal
+                    await MainActor.run { self?.onResult?(text, isFinal) }
                 }
             } catch {
                 NSLog("Hams: transcription results ended: \(error.localizedDescription)")
