@@ -50,6 +50,7 @@ final class SetupStatus {
     var micDenied = false
     var screen = false
     private var probing = false
+    @ObservationIgnored private var findingCLIs = false
     var speechModel = false
     var downloadingModel = false
     var modelError: String?
@@ -59,8 +60,16 @@ final class SetupStatus {
 
     func refresh() {
         let s = AppSettings.shared
-        claudePath = CLILocator.find("claude", override: s.claudePath)
-        codexPath = CLILocator.find("codex", override: s.codexPath)
+        let claude = s.claudePath, codex = s.codexPath
+        if !findingCLIs { findingCLIs = true; Task {
+            // Off the main thread: looking for a missing CLI starts a shell and waits for it.
+            let found = await Task.detached {
+                (claude: CLILocator.find("claude", override: claude), codex: CLILocator.find("codex", override: codex))
+            }.value
+            if claudePath != found.claude { claudePath = found.claude }
+            if codexPath != found.codex { codexPath = found.codex }
+            findingCLIs = false
+        } }
         mic = Permissions.micGranted
         micDenied = Permissions.micDenied
         if !screen { screen = Permissions.screenGranted }
@@ -70,6 +79,27 @@ final class SetupStatus {
         }
         Task { speechModel = await Permissions.speechModelInstalled(AppSettings.shared.language) }
         if ai == .unknown && UserDefaults.standard.bool(forKey: "aiVerified") { ai = .ok("Connected") }
+    }
+
+    /// Settings › AI › Test connection.
+    private(set) var testing = false
+    private(set) var testResult = ""
+
+    func testFromSettings() {
+        guard !testing else { return }
+        testing = true; testResult = ""
+        Task {
+            let start = Date()
+            do {
+                let reply = try await AIClient.shared.complete(system: "Reply with one short sentence.", prompt: "Say hello from Hams.", effort: .low)
+                testResult = "✓ \(String(format: "%.1fs", Date().timeIntervalSince(start))): \(reply.prefix(80))"
+                ai = .ok("Connected")
+                UserDefaults.standard.set(true, forKey: "aiVerified")
+            } catch {
+                testResult = "✗ \(error.localizedDescription)"
+            }
+            testing = false
+        }
     }
 
     func testAI() {

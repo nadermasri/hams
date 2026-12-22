@@ -93,18 +93,24 @@ final class AIClient: @unchecked Sendable {
 // MARK: - CLI helpers
 
 enum CLILocator {
-    private static var cache: [String: String] = [:]
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var cache: [String: String] = [:]
 
     /// Finds a CLI: explicit path → common install locations → the user's login shell PATH.
+    /// The last step starts a shell and waits for it, so never call this while drawing a view or
+    /// on the main thread: use `SetupStatus.claudePath` / `codexPath` there.
     static func find(_ name: String, override: String) -> String? {
         let fm = FileManager.default
         if !override.isEmpty { return fm.isExecutableFile(atPath: override) ? override : nil }
-        if let hit = cache[name], fm.isExecutableFile(atPath: hit) { return hit }
+        if let hit = lock.withLock({ cache[name] }), fm.isExecutableFile(atPath: hit) { return hit }
         let home = fm.homeDirectoryForCurrentUser.path
         let candidates = ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin",
                           "\(home)/.npm-global/bin", "\(home)/.bun/bin", "\(home)/.volta/bin",
                           "\(home)/.claude/local"].map { "\($0)/\(name)" }
-        if let hit = candidates.first(where: fm.isExecutableFile(atPath:)) { cache[name] = hit; return hit }
+        if let hit = candidates.first(where: fm.isExecutableFile(atPath:)) {
+            lock.withLock { cache[name] = hit }
+            return hit
+        }
 
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
@@ -112,12 +118,13 @@ enum CLILocator {
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = FileHandle.nullDevice
-        try? p.run()
+        guard (try? p.run()) != nil else { return nil }
+        let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         p.waitUntilExit()
-        let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !out.isEmpty, fm.isExecutableFile(atPath: out) { cache[name] = out; return out }
-        return nil
+        guard !out.isEmpty, fm.isExecutableFile(atPath: out) else { return nil }
+        lock.withLock { cache[name] = out }
+        return out
     }
 
     static var environment: [String: String] {
@@ -163,19 +170,31 @@ enum CLISandbox {
         let url = CLILocator.workDir.appendingPathComponent("cli.sb")
         guard FileManager.default.isExecutableFile(atPath: sandboxExec),
               (try? profile.write(to: url, atomically: true, encoding: .utf8)) != nil else {
-            return LineProcess(executable: exe, arguments: args)
+            return LineProcess(executable: exe, arguments: args, silenceLimit: 300)
         }
-        return LineProcess(executable: sandboxExec, arguments: ["-f", url.path, exe] + args)
+        return LineProcess(executable: sandboxExec, arguments: ["-f", url.path, exe] + args, silenceLimit: 300)
     }
 }
 
-/// Runs a process, writes `input` to stdin, and delivers stdout line by line.
+/// Runs a process, writes `input` to stdin, and delivers stdout line by line, in order.
+/// Always returns: a process that stays silent for `silenceLimit` seconds is stopped.
 final class LineProcess: @unchecked Sendable {
-    let process = Process()
+    private let process = Process()
+    private let silenceLimit: TimeInterval
+    /// Everything below is only touched on this queue.
+    private let queue = DispatchQueue(label: "hams.cli")
     private var buffer = Data()
     private var stderrData = Data()
+    private var lastOutput = Date()
+    private var openPipes = 2
+    private var exitStatus: Int32?
+    private var stopError: Error?
+    private var watchdog: DispatchSourceTimer?
+    private var onLine: ((String) -> Void)?
+    private var cont: CheckedContinuation<(status: Int32, stderr: String), Error>?
 
-    init(executable: String, arguments: [String]) {
+    init(executable: String, arguments: [String], silenceLimit: TimeInterval = 120) {
+        self.silenceLimit = silenceLimit
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         process.environment = CLILocator.environment
@@ -183,47 +202,109 @@ final class LineProcess: @unchecked Sendable {
     }
 
     func run(input: String, onLine: @escaping (String) -> Void) async throws -> (status: Int32, stderr: String) {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { cont in
+                queue.async { self.start(input: input, onLine: onLine, cont: cont) }
+            }
+        } onCancel: {
+            queue.async { self.stop(CancellationError()) }
+        }
+    }
+
+    private func start(input: String, onLine: @escaping (String) -> Void,
+                       cont: CheckedContinuation<(status: Int32, stderr: String), Error>) {
+        if let stopError { cont.resume(throwing: stopError); return }   // cancelled before it began
+        self.cont = cont
+        self.onLine = onLine
         let out = Pipe(), err = Pipe(), inp = Pipe()
         process.standardOutput = out
         process.standardError = err
         process.standardInput = inp
+        process.terminationHandler = { p in
+            let status = p.terminationStatus
+            self.queue.async {
+                self.exitStatus = status
+                self.finishIfDone()
+                // A helper it left behind can hold the output open; don't wait for that.
+                self.queue.asyncAfter(deadline: .now() + 1) { self.openPipes = 0; self.finishIfDone() }
+            }
+        }
+        do { try process.run() } catch { finish(.failure(error)); return }
 
-        out.fileHandleForReading.readabilityHandler = { [weak self] h in
-            guard let self else { return }
+        read(out) { self.buffer.append($0); self.deliverLines() }
+        read(err) { self.stderrData.append($0) }
+
+        // Written on its own thread, since a long transcript can fill the pipe. If the CLI quits
+        // without reading it all, the write fails quietly instead of ending Hams.
+        let writer = inp.fileHandleForWriting
+        _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+        DispatchQueue.global(qos: .userInitiated).async {
+            try? writer.write(contentsOf: Data(input.utf8))
+            try? writer.close()
+        }
+
+        lastOutput = Date()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 1, repeating: 1)
+        timer.setEventHandler { [weak self] in
+            guard let self, Date().timeIntervalSince(self.lastOutput) > self.silenceLimit else { return }
+            self.stop(AIError.cliFailed("No answer after \(Int(self.silenceLimit)) seconds. Check your internet connection and try again."))
+        }
+        timer.resume()
+        watchdog = timer
+    }
+
+    private func read(_ pipe: Pipe, _ handle: @escaping (Data) -> Void) {
+        pipe.fileHandleForReading.readabilityHandler = { h in
             let data = h.availableData
-            guard !data.isEmpty else { return }
-            self.buffer.append(data)
-            while let nl = self.buffer.firstIndex(of: 0x0A) {
-                let line = String(decoding: self.buffer[self.buffer.startIndex..<nl], as: UTF8.self)
-                self.buffer.removeSubrange(self.buffer.startIndex...nl)
-                if !line.isEmpty { onLine(line) }
+            if data.isEmpty { h.readabilityHandler = nil }
+            self.queue.async {
+                guard self.cont != nil else { return }
+                if data.isEmpty {
+                    self.openPipes -= 1
+                    self.finishIfDone()
+                } else {
+                    self.lastOutput = Date()
+                    handle(data)
+                }
             }
         }
-        err.fileHandleForReading.readabilityHandler = { [weak self] h in self?.stderrData.append(h.availableData) }
+    }
 
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<(Int32, String), Error>) in
-                process.terminationHandler = { [weak self] p in
-                    out.fileHandleForReading.readabilityHandler = nil
-                    err.fileHandleForReading.readabilityHandler = nil
-                    guard let self else { return }
-                    let rest = out.fileHandleForReading.readDataToEndOfFile()
-                    self.buffer.append(rest)
-                    let tail = String(decoding: self.buffer, as: UTF8.self)
-                    for line in tail.split(separator: "\n") where !line.isEmpty { onLine(String(line)) }
-                    cont.resume(returning: (p.terminationStatus, String(decoding: self.stderrData, as: UTF8.self)))
-                }
-                do {
-                    try process.run()
-                    inp.fileHandleForWriting.write(Data(input.utf8))
-                    try? inp.fileHandleForWriting.close()
-                } catch {
-                    cont.resume(throwing: error)
-                }
-            }
-        } onCancel: { [process] in
-            if process.isRunning { process.terminate() }
+    private func deliverLines() {
+        while let nl = buffer.firstIndex(of: 0x0A) {
+            let line = String(decoding: buffer[buffer.startIndex..<nl], as: UTF8.self)
+            buffer.removeSubrange(buffer.startIndex...nl)
+            if !line.isEmpty { onLine?(line) }
         }
+    }
+
+    private func finishIfDone() {
+        guard cont != nil, let exitStatus, openPipes <= 0 else { return }
+        if !buffer.isEmpty { buffer.append(0x0A); deliverLines() }
+        finish(.success((exitStatus, String(decoding: stderrData, as: UTF8.self))))
+    }
+
+    /// Ends the wait right away, and the process with it.
+    private func stop(_ error: Error) {
+        stopError = error
+        guard cont != nil else { return }
+        if process.isRunning {
+            process.terminate()
+            let pid = process.processIdentifier
+            queue.asyncAfter(deadline: .now() + 3) { if self.process.isRunning { kill(pid, SIGKILL) } }
+        }
+        finish(.failure(error))
+    }
+
+    private func finish(_ result: Result<(status: Int32, stderr: String), Error>) {
+        watchdog?.cancel()
+        watchdog = nil
+        onLine = nil
+        (process.standardOutput as? Pipe)?.fileHandleForReading.readabilityHandler = nil
+        (process.standardError as? Pipe)?.fileHandleForReading.readabilityHandler = nil
+        cont?.resume(with: result)
+        cont = nil
     }
 }
 
@@ -276,6 +357,8 @@ struct ClaudeCLIProvider: AIProvider {
                             let reason = obj["terminal_reason"] as? String ?? ""
                             if isError || reason.contains("error") {
                                 errorText = errorText ?? (obj["result"] as? String) ?? "Claude Code returned an error (\(reason))."
+                            } else if sawDelta, errorText == nil {
+                                continuation.finish()   // the answer is complete; don't wait for the CLI to close
                             }
                         default: break
                         }

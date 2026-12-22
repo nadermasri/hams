@@ -18,8 +18,7 @@ struct AISettingsTab: View {
     @Bindable var s = AppSettings.shared
     @State private var anthropicKey = AppSettings.shared.anthropicKey
     @State private var openAIKey = AppSettings.shared.openAIKey
-    @State private var testResult = ""
-    @State private var testing = false
+    private var status = SetupStatus.shared
 
     var body: some View {
         Form {
@@ -29,15 +28,16 @@ struct AISettingsTab: View {
                 }
                 Text(help).font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Button(testing ? "Testing…" : "Test connection", action: test).disabled(testing)
-                    Text(testResult).font(.caption).lineLimit(3)
+                    Button(status.testing ? "Testing…" : "Test connection") { status.testFromSettings() }
+                        .disabled(status.testing)
+                    Text(status.testResult).font(.caption).lineLimit(3)
                 }
             }
             Section("Command-line apps") {
-                TextField("Claude CLI path", text: $s.claudePath, prompt: Text(CLILocator.find("claude", override: "") ?? "not found — install Claude Code"))
+                TextField("Claude CLI path", text: $s.claudePath, prompt: Text(status.claudePath ?? "not found — install Claude Code"))
                 TextField("Claude model for notes (optional)", text: $s.claudeCLIModel, prompt: Text("default · e.g. opus, sonnet"))
                 TextField("Claude model for live Copilot", text: $s.copilotCLIModel, prompt: Text("haiku (fastest)"))
-                TextField("Codex CLI path", text: $s.codexPath, prompt: Text(CLILocator.find("codex", override: "") ?? "not found — install Codex CLI"))
+                TextField("Codex CLI path", text: $s.codexPath, prompt: Text(status.codexPath ?? "not found — install Codex CLI"))
             }
             Section("API keys (fallback)") {
                 Toggle("Use an API key if the CLI fails", isOn: $s.useAPIFallback)
@@ -52,6 +52,7 @@ struct AISettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { status.refresh() }
     }
 
     private var help: String {
@@ -60,22 +61,6 @@ struct AISettingsTab: View {
         case .codexCLI: "Runs the Codex CLI on your Mac with your own account, under OpenAI's terms for it. Sign in once in Terminal: `codex login`."
         case .anthropicAPI: "Pay-as-you-go with your own Anthropic API key."
         case .openAIAPI: "Pay-as-you-go with your own OpenAI API key."
-        }
-    }
-
-    private func test() {
-        testing = true; testResult = ""
-        Task {
-            let start = Date()
-            do {
-                let reply = try await AIClient.shared.complete(system: "Reply with one short sentence.", prompt: "Say hello from Hams.", effort: .low)
-                testResult = "✓ \(String(format: "%.1fs", Date().timeIntervalSince(start))): \(reply.prefix(80))"
-                SetupStatus.shared.ai = .ok("Connected")
-                UserDefaults.standard.set(true, forKey: "aiVerified")
-            } catch {
-                testResult = "✗ \(error.localizedDescription)"
-            }
-            testing = false
         }
     }
 }
