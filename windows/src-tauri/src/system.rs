@@ -62,17 +62,36 @@ pub fn apply_overlay_settings(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("overlay") { let _ = w.set_content_protected(hide); }
 }
 
-// MARK: "Looks like you're on a call" prompt
+// MARK: "Looks like you're on a call" and "Still recording?" prompts
+
+pub fn close_prompt(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("prompt") { let _ = w.destroy(); }
+}
 
 pub fn show_call_prompt(app: &AppHandle, app_name: &str) {
-    if let Some(w) = app.get_webview_window("prompt") { let _ = w.close(); }
+    if show_prompt(app, format!("index.html#prompt={}", app_name.replace(' ', "%20"))) {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(25)).await;
+            // While recording, the prompt on screen would be "Still recording?"; leave that one.
+            if app.state::<crate::AppState>().recording.lock().unwrap().is_none() { close_prompt(&app); }
+        });
+    }
+}
+
+/// Stays until it's answered, people talk again, or the recording stops.
+pub fn show_quiet_prompt(app: &AppHandle, minutes: u32) {
+    show_prompt(app, format!("index.html#prompt-quiet={minutes}"));
+}
+
+fn show_prompt(app: &AppHandle, url: String) -> bool {
+    close_prompt(app);
     let (w, h) = (340.0, 104.0);
     let mut x = 900.0;
     if let Ok(Some(m)) = app.primary_monitor() {
         x = m.size().to_logical::<f64>(m.scale_factor()).width - w - 16.0;
     }
-    let url = format!("index.html#prompt={}", app_name.replace(' ', "%20"));
-    let built = WebviewWindowBuilder::new(app, "prompt", WebviewUrl::App(url.into()))
+    WebviewWindowBuilder::new(app, "prompt", WebviewUrl::App(url.into()))
         .title("Hams")
         .inner_size(w, h)
         .position(x, 12.0)
@@ -82,14 +101,8 @@ pub fn show_call_prompt(app: &AppHandle, app_name: &str) {
         .focused(false)
         .resizable(false)
         .content_protected(true)
-        .build();
-    if built.is_ok() {
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_secs(25)).await;
-            if let Some(w) = app.get_webview_window("prompt") { let _ = w.close(); }
-        });
-    }
+        .build()
+        .is_ok()
 }
 
 /// Checks every 3 s whether a call app started using the microphone.

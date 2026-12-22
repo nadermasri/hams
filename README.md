@@ -196,7 +196,7 @@ The **Home** screen shows a checklist until everything is ready.
 1. Press **⌘N** (**Ctrl+N** on Windows) for a new note, or click **Class notes** on the Home screen.
 2. Choose a folder for the course (e.g. *BIO 201*).
 3. Press **Record** and type keywords in **My notes** (the side panel) as the class goes.
-4. Press **Stop**. Your full notes, summary and flashcards appear in a few seconds.
+4. Press **Stop**. Your full notes, summary and flashcards appear in a few seconds. If you forget, Hams asks after 15 minutes with hardly any talking, then stops by itself (change it in Settings).
 5. Ask the **Assistant** in the side panel anything about the class. Press **⌥⌘0** (**Ctrl+Alt+0** on Windows) to hide or show the panel.
 
 ### Take notes on a call

@@ -141,6 +141,10 @@ struct GeneralSettingsTab: View {
                 Toggle("Capture call audio (Zoom, Meet, Teams…)", isOn: $s.captureSystemAudio)
                 Toggle("Capture microphone", isOn: $s.captureMic)
                 Toggle("Ask to start when a call begins", isOn: $s.detectCalls)
+                Picker("Stop recording when nobody talks", selection: $s.autoStopMinutes) {
+                    ForEach([5, 10, 15, 30, 60], id: \.self) { Text("After \($0) minutes").tag($0) }
+                    Text("Never").tag(0)
+                }
                 Toggle("Show Hams in the Dock", isOn: $s.showInDock)
                 Toggle("Notify me when notes are ready", isOn: $s.notifyWhenReady)
                 Text("Tip: use headphones on calls so your mic doesn't also pick up the other side.")

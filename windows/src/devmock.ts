@@ -18,7 +18,7 @@ let sessions: any[] = [
 ];
 const settings = { provider: "claudeCLI", anthropicModel: "claude-opus-5-5", openaiModel: "gpt-5", copilotApiModel: "claude-haiku-5-5", copilotOpenaiModel: "gpt-5",
   copilotCliModel: "haiku", claudeCliModel: "", claudePath: "", codexPath: "", useApiFallback: true, resumeText: "", jobDescription: "", extraContext: "",
-  overlayOpacity: 0.95, hideFromScreenShare: true, autoAnswer: true, detectCalls: true, notifyWhenReady: true, checkUpdates: false, colorfulLabels: false,
+  overlayOpacity: 0.95, hideFromScreenShare: true, autoAnswer: true, detectCalls: true, autoStopMinutes: 15, notifyWhenReady: true, checkUpdates: false, colorfulLabels: false,
   language: "en", captureMic: true, captureCallAudio: true, whisperModel: "base", appearance: "light",
   onboardingDone: !location.search.includes("welcome") };
 

@@ -126,6 +126,14 @@ export default function SettingsDialog({ settings, onClose, onChange, onCheckUpd
             <label className="plain"><input type="checkbox" checked={s.notifyWhenReady} onChange={(e) => set("notifyWhenReady", e.target.checked)} /> Notify me when notes are ready</label>
           </div>
           <div className="field">
+            <label>Stop recording when nobody talks</label>
+            <select value={s.autoStopMinutes} onChange={(e) => set("autoStopMinutes", Number(e.target.value))}>
+              {[5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>After {m} minutes</option>)}
+              <option value={0}>Never</option>
+            </select>
+            <small>Hams asks first, and keeps going if you answer or people talk again.</small>
+          </div>
+          <div className="field">
             <label>Speech model</label>
             <select value={s.whisperModel} onChange={(e) => set("whisperModel", e.target.value as Settings["whisperModel"])}>
               <option value="base">Fast (base, 140 MB)</option>

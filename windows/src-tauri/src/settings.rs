@@ -28,6 +28,8 @@ pub struct Settings {
     pub hide_from_screen_share: bool,
     pub auto_answer: bool,
     pub detect_calls: bool,
+    /// Stop a forgotten recording after this many minutes with hardly any talking. 0 = never.
+    pub auto_stop_minutes: u32,
     pub notify_when_ready: bool,
     pub check_updates: bool,
     pub colorful_labels: bool,
@@ -62,6 +64,7 @@ impl Default for Settings {
             hide_from_screen_share: true,
             auto_answer: true,
             detect_calls: true,
+            auto_stop_minutes: 15,
             notify_when_ready: true,
             check_updates: true,
             colorful_labels: false,

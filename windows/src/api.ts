@@ -21,7 +21,7 @@ export interface Settings {
   copilotApiModel: string; copilotOpenaiModel: string; copilotCliModel: string; claudeCliModel: string;
   claudePath: string; codexPath: string; useApiFallback: boolean;
   resumeText: string; jobDescription: string; extraContext: string;
-  overlayOpacity: number; hideFromScreenShare: boolean; autoAnswer: boolean; detectCalls: boolean;
+  overlayOpacity: number; hideFromScreenShare: boolean; autoAnswer: boolean; detectCalls: boolean; autoStopMinutes: number;
   notifyWhenReady: boolean; checkUpdates: boolean; colorfulLabels: boolean;
   language: string; captureMic: boolean; captureCallAudio: boolean;
   whisperModel: "base" | "small"; appearance: "system" | "light" | "dark"; onboardingDone: boolean;
@@ -52,6 +52,7 @@ export const api = {
   downloadModel: () => invoke("download_model"),
   start: (id: string, mic?: boolean, call?: boolean) => invoke("start_recording", { id, mic, call }),
   stop: () => invoke("stop_recording"),
+  keepRecording: () => invoke("keep_recording"),
   recording: () => invoke<{ id: string; mode: string; elapsed: number } | null>("recording_info"),
   bookmark: () => invoke("bookmark"),
   studyGuide: (folder: string) => invoke<string>("study_guide", { folder }),

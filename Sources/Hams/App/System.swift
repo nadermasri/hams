@@ -100,7 +100,7 @@ final class CallDetector {
     }
 }
 
-// MARK: - "Call detected" prompt
+// MARK: - "Call detected" and "Still recording?" prompts
 
 @MainActor
 final class StartPromptController {
@@ -108,19 +108,26 @@ final class StartPromptController {
     private var dismissTask: Task<Void, Never>?
 
     func show(appName: String) {
+        present(StartPromptView(appName: appName, onDismiss: { [weak self] in self?.hide() }))
+        dismissTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(25))
+            if !Task.isCancelled { self?.hide() }
+        }
+    }
+
+    /// Stays until it's answered, people talk again, or the recording stops.
+    func showQuiet(minutes: Int) { present(QuietPromptView(minutes: minutes)) }
+
+    private func present(_ view: some View) {
         hide()
         let size = NSSize(width: 330, height: 96)
         let screen = NSScreen.main?.visibleFrame ?? .zero
         let p = FloatingPanel(contentRect: NSRect(x: screen.maxX - size.width - 16, y: screen.maxY - size.height - 12,
                                                   width: size.width, height: size.height))
         p.sharingType = .none
-        p.contentView = NSHostingView(rootView: StartPromptView(appName: appName, onDismiss: { [weak self] in self?.hide() }))
+        p.contentView = NSHostingView(rootView: view)
         p.orderFrontRegardless()
         panel = p
-        dismissTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(25))
-            if !Task.isCancelled { self?.hide() }
-        }
     }
 
     func hide() {
@@ -154,6 +161,25 @@ struct StartPromptView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+struct QuietPromptView: View {
+    let minutes: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Still recording?").font(.headline)
+            Text("Almost nothing was said for \(minutes) min. Stopping in a minute.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button("Keep recording") { HamsController.shared.keepRecording() }
+                Button("Stop now") { HamsController.shared.stop() }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
     }
 }

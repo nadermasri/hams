@@ -71,6 +71,10 @@ final class HamsController {
     private var pendingThem: [String] = []
     private var unsavedFinals = 0
     private var stopRequested = false
+    /// Recording time when you last showed you were still there.
+    private var activeAt: TimeInterval = 0
+    /// Recording time when Hams asked whether to keep recording, while it's asking.
+    private var askedAt: TimeInterval?
 
     let overlay = OverlayController()
     let callDetector = CallDetector()
@@ -291,6 +295,7 @@ final class HamsController {
                 }
                 isRunning = true
                 watchForSilence()
+                stopWhenForgotten()
             } catch {
                 errorMessage = Self.friendly(error)
                 stopRequested = false
@@ -313,6 +318,7 @@ final class HamsController {
 
     func stop() {
         guard isRecording, !isStopping else { return }
+        startPrompt.hide()
         isStopping = true   // still "recording" until the note is saved, so nothing else can start
         if isStarting && !isRunning { stopRequested = true; return }   // the start task finishes up
         isRunning = false
@@ -344,6 +350,45 @@ final class HamsController {
             }
             if self.startDate == started { self.seemsSilent = false }
         }
+    }
+
+    /// Stops a recording that was left running: when hardly anything is said for a while, asks
+    /// whether to keep going, and stops if nobody answers.
+    private func stopWhenForgotten() {
+        let started = startDate
+        keepRecording()
+        Task { [weak self] in
+            var typed = self?.liveSession?.userNotes
+            while true {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self, self.isRunning, self.startDate == started,
+                      let note = self.liveSession, !note.isGone else { return }
+                let minutes = self.settings.autoStopMinutes
+                // Typing notes counts as being there, even in a silent room.
+                if note.userNotes != typed || minutes == 0 {
+                    typed = note.userNotes
+                    self.keepRecording()
+                } else if let asked = self.askedAt {
+                    if QuietRule.words(in: self.segments, after: asked) >= QuietRule.wordsToContinue {
+                        self.keepRecording()
+                    } else if self.elapsed - asked >= QuietRule.secondsToAnswer {
+                        self.stop()
+                        Notifier.stoppedByItself(note, minutes: minutes)
+                        return
+                    }
+                } else if QuietRule.isQuiet(self.segments, now: self.elapsed, since: self.activeAt, minutes: minutes) {
+                    self.askedAt = self.elapsed
+                    self.startPrompt.showQuiet(minutes: minutes)
+                }
+            }
+        }
+    }
+
+    /// Someone is still there: start counting quiet time again.
+    func keepRecording() {
+        if askedAt != nil { startPrompt.hide() }
+        askedAt = nil
+        activeAt = elapsed
     }
 
     private func teardownAudio() async {

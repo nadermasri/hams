@@ -1,6 +1,6 @@
 [package]
 name = "hams"
-version = "0.1.0"
+version = "0.1.1"
 description = "Hams for Windows: AI notes for classes and calls"
 authors = ["Hams"]
 edition = "2024"

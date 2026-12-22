@@ -38,6 +38,8 @@ final class AppSettings {
     var captureSystemAudio: Bool { didSet { d.set(captureSystemAudio, forKey: "captureSystemAudio") } }
     var captureMic: Bool { didSet { d.set(captureMic, forKey: "captureMic") } }
     var detectCalls: Bool { didSet { d.set(detectCalls, forKey: "detectCalls") } }
+    /// Stop a forgotten recording after this many minutes with hardly any talking. 0 = never.
+    var autoStopMinutes: Int { didSet { d.set(autoStopMinutes, forKey: "autoStopMinutes") } }
     var showInDock: Bool {
         didSet {
             d.set(showInDock, forKey: "showInDock")
@@ -83,6 +85,7 @@ final class AppSettings {
         captureSystemAudio = d.object(forKey: "captureSystemAudio") as? Bool ?? true
         captureMic = d.object(forKey: "captureMic") as? Bool ?? true
         detectCalls = d.object(forKey: "detectCalls") as? Bool ?? true
+        autoStopMinutes = d.object(forKey: "autoStopMinutes") as? Int ?? 15
         showInDock = d.object(forKey: "showInDock") as? Bool ?? true
         appearance = AppearanceMode(rawValue: d.string(forKey: "appearance") ?? "") ?? .light
         accentStyle = AccentStyle(rawValue: d.string(forKey: "theme") ?? "") ?? .hams

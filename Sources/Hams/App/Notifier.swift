@@ -32,6 +32,21 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Says why a recording ended when you didn't stop it yourself.
+    static func stoppedByItself(_ session: Session, minutes: Int) {
+        guard !Demo.isOn else { return }
+        let center = UNUserNotificationCenter.current()
+        let id = session.id.uuidString
+        Task {
+            guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Hams stopped recording"
+            content.body = "Almost nothing was said for \(minutes) minutes. Everything before that is saved."
+            content.userInfo = ["session": id]
+            try? await center.add(UNNotificationRequest(identifier: id + "-stopped", content: content, trigger: nil))
+        }
+    }
+
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let id = response.notification.request.content.userInfo["session"] as? String
         await MainActor.run {

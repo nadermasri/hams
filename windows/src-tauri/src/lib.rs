@@ -4,6 +4,7 @@ mod audio;
 mod demo;
 mod models;
 mod prompts;
+mod quiet;
 mod settings;
 mod store;
 mod system;
@@ -23,6 +24,8 @@ pub struct Recording {
     session_id: String,
     mode: String,
     stop: Arc<AtomicBool>,
+    /// Set when you answer "Keep recording".
+    keep: Arc<AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
     started: std::time::Instant,
     offset: f64,
@@ -353,12 +356,18 @@ fn start_inner(app: &AppHandle, id: &str, mode: &str, mic: Option<bool>, call: O
     let both = use_mic && use_call;
     let stop = Arc::new(AtomicBool::new(false));
     let (store, stop2, app2, id2, copilot) = (st.store.clone(), stop.clone(), app.clone(), id.to_string(), mode == "copilot");
+    let keep = Arc::new(AtomicBool::new(false));
+    let keep2 = keep.clone();
     let offset = session.duration; // resuming continues the clock
     *st.copilot.lock().unwrap() = Copilot::default();
     let worker = std::thread::spawn(move || {
         let started = std::time::Instant::now();
         let sources = [("Me", capture.mic.clone()), ("Them", capture.call.clone())];
         let mut heard = [0.0f64; 2];
+        let mut watch = quiet::Watch::default();
+        let mut typed = session.user_notes;
+        let mut next_check = 0.0;
+        let mut stopping_itself = false;
         loop {
             let stopping = stop2.load(Ordering::Relaxed);
             if stopping { capture.stop(); }
@@ -373,6 +382,7 @@ fn start_inner(app: &AppHandle, id: &str, mode: &str, mic: Option<bool>, call: O
                     if chunk.is_empty() { continue; }
                     let text = transcriber.transcribe(&chunk);
                     if text.is_empty() { continue; }
+                    watch.heard(started.elapsed().as_secs_f64(), &text);
                     let Some(mut s) = store.get(&id2) else { break };
                     // With speakers on, the mic also hears the call: keep the "Them" copy, drop the echo.
                     let recent = |sp: &str, s: &Session| s.segments.iter().any(|g| g.speaker == sp && (start - g.time).abs() < 15.0 && prompts::similar(&g.text, &text));
@@ -390,8 +400,31 @@ fn start_inner(app: &AppHandle, id: &str, mode: &str, mic: Option<bool>, call: O
                 }
             }
             if stopping { break; }
+            let now = started.elapsed().as_secs_f64();
+            if keep2.swap(false, Ordering::Relaxed) { watch.keep(now); system::close_prompt(&app2); }
+            if now >= next_check && !stopping_itself {
+                next_check = now + 5.0;
+                let minutes = app2.state::<AppState>().settings.lock().unwrap().auto_stop_minutes;
+                // Typing notes counts as being there, even in a silent room.
+                let notes = store.get(&id2).map(|s| s.user_notes).unwrap_or_default();
+                let action = if notes != typed { typed = notes; watch.keep(now) } else { watch.check(now, minutes) };
+                match action {
+                    quiet::Action::None => {}
+                    quiet::Action::Ask => system::show_quiet_prompt(&app2, minutes),
+                    quiet::Action::Dismiss => system::close_prompt(&app2),
+                    quiet::Action::Stop => {
+                        stopping_itself = true;
+                        let _ = app2.notification().builder().title("Hams stopped recording")
+                            .body(format!("Almost nothing was said for {minutes} minutes. Everything before that is saved.")).show();
+                        // Stopping waits for this thread to end, so it has to run on another one.
+                        let app3 = app2.clone();
+                        tauri::async_runtime::spawn(async move { let _ = stop_recording(app3).await; });
+                    }
+                }
+            }
             if !worked { std::thread::sleep(std::time::Duration::from_millis(150)); }
         }
+        if watch.asking() { system::close_prompt(&app2); }
         if let Some(mut s) = store.get(&id2) {
             s.duration = offset + started.elapsed().as_secs_f64();
             store.save(&s);
@@ -400,7 +433,7 @@ fn start_inner(app: &AppHandle, id: &str, mode: &str, mic: Option<bool>, call: O
         let _ = app2.emit("recording-stopped", json!({"id": id2}));
     });
     *st.recording.lock().unwrap() = Some(Recording {
-        session_id: id.to_string(), mode: mode.to_string(), stop, worker: Some(worker), started: std::time::Instant::now(), offset,
+        session_id: id.to_string(), mode: mode.to_string(), stop, keep, worker: Some(worker), started: std::time::Instant::now(), offset,
     });
     let _ = app.emit("recording-started", json!({"id": id, "mode": mode}));
     Ok(())
@@ -428,6 +461,12 @@ fn stop_inner(app: &AppHandle) -> Option<String> {
 async fn stop_recording(app: AppHandle) -> R<()> {
     let Some(id) = stop_inner(&app) else { return Ok(()) };
     enhance(app, id).await
+}
+
+/// From the "Still recording?" prompt.
+#[tauri::command]
+fn keep_recording(st: State<AppState>) {
+    if let Some(r) = st.recording.lock().unwrap().as_ref() { r.keep.store(true, Ordering::Relaxed); }
 }
 
 #[tauri::command]
@@ -570,7 +609,7 @@ fn copilot_ask(app: AppHandle, question: String) {
 fn overlay_visibility(app: AppHandle, show: bool) { if show { system::show_overlay(&app) } else { system::hide_overlay(&app) } }
 
 #[tauri::command]
-fn close_prompt(app: AppHandle) { if let Some(w) = app.get_webview_window("prompt") { let _ = w.close(); } }
+fn close_prompt(app: AppHandle) { system::close_prompt(&app); }
 
 /// From the "call detected" prompt: record the call as a note.
 #[tauri::command]
@@ -730,7 +769,7 @@ pub fn run() {
             list_sessions, new_session, update_session, trash_session, restore_session, delete_session, empty_trash, write_text_file,
             get_settings, save_settings, set_api_key, setup_status, test_ai,
             enhance, study_guide, chat, ask_notes, download_model,
-            start_recording, stop_recording, recording_info, bookmark,
+            start_recording, stop_recording, keep_recording, recording_info, bookmark,
             start_copilot_cmd, copilot_state, answer_now_cmd, copilot_ask, overlay_visibility, close_prompt, record_detected_call,
             practice_question, practice_listen_start, practice_listen_stop, practice_feedback, practice_save
         ])
