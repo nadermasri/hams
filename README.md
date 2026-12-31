@@ -104,24 +104,7 @@ Newer Homebrew versions ask you to trust a tap before installing from it; that's
 3. Double-click the zip to unzip it.
 4. Drag **Hams** into your **Applications** folder.
 
-#### Opening Hams for the first time
-
-Hams is free and open source, but it isn't notarized by Apple, so the first time you open it macOS shows **"Apple could not verify Hams is free of malware"**. That's expected. To open it:
-
-1. Click **Done** on the warning.
-2. Open **System Settings → Privacy & Security**.
-3. Scroll down and click **Open Anyway** next to Hams, then confirm.
-
-You only do this once. Later updates open normally.
-
-<details>
-<summary>Prefer the Terminal?</summary>
-
-```bash
-xattr -dr com.apple.quarantine /Applications/Hams.app
-```
-
-</details>
+Hams is signed and notarized by Apple, so it opens normally.
 
 ### 🪟 Windows
 
@@ -325,7 +308,7 @@ cd hams
 <summary>Releasing a new version</summary>
 
 1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist`.
-2. Run `./release.sh` (needs the update key at `~/.hams/sparkle_private_key`).
+2. Run `./release.sh`. It needs the update key at `~/.hams/sparkle_private_key`, the Developer ID certificate, and the notary login saved with `xcrun notarytool store-credentials hams`.
 3. `gh release create vX.Y.Z build/release/Hams-X.Y.Z.zip build/release/appcast.xml --repo nadermasri/hams`
 4. Copy `build/release/hams.rb` to `Casks/hams.rb` in [homebrew-hams](https://github.com/nadermasri/homebrew-hams) and push.
 

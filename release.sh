@@ -1,7 +1,9 @@
 #!/bin/bash
-# Makes a release: build/release/Hams-<version>.zip, build/release/appcast.xml and the Homebrew cask.
+# Makes a release, signed with the Developer ID certificate and notarized by Apple: build/release/Hams-<version>.zip, build/release/appcast.xml and the Homebrew cask.
 # Upload the zip and appcast to a GitHub release on nadermasri/hams; installed copies
 # find updates at releases/latest/download/appcast.xml.
+#
+# Needs the notary login saved once as "hams": xcrun notarytool store-credentials hams
 #
 # Before running, bump CFBundleShortVersionString and CFBundleVersion in Resources/Info.plist.
 set -euo pipefail
@@ -10,6 +12,11 @@ cd "$(dirname "$0")"
 KEY="${SPARKLE_KEY:-$HOME/.hams/sparkle_private_key}"
 [ -f "$KEY" ] || { echo "Missing update key at $KEY"; exit 1; }
 
+PROFILE="${NOTARY_PROFILE:-hams}"
+export SIGN_IDENTITY="${SIGN_IDENTITY:-Developer ID Application: Nader Al Masri (82DU2A3FX8)}"
+security find-identity -v -p codesigning | grep -qF "\"$SIGN_IDENTITY\"" || { echo "Missing certificate: $SIGN_IDENTITY"; exit 1; }
+xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null || exit 1
+
 ./build.sh
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Resources/Info.plist)
 BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" Resources/Info.plist)
@@ -17,6 +24,14 @@ OUT="build/release"
 ZIP="Hams-$VERSION.zip"
 mkdir -p "$OUT"
 rm -f "$OUT/$ZIP"
+
+# Apple checks the app, then the ticket is attached to it so it also opens offline.
+ditto -c -k --sequesterRsrc --keepParent build/Hams.app build/notarize.zip
+xcrun notarytool submit build/notarize.zip --keychain-profile "$PROFILE" --wait
+rm build/notarize.zip
+xcrun stapler staple build/Hams.app   # fails, and stops the release, if Apple didn't accept it
+spctl --assess --type execute --verbose build/Hams.app
+
 ditto -c -k --sequesterRsrc --keepParent build/Hams.app "$OUT/$ZIP"
 
 SIG_ATTRS=$(.build/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file "$KEY" "$OUT/$ZIP")

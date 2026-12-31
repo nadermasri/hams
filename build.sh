@@ -20,19 +20,28 @@ ditto .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sp
       "$APP/Contents/Frameworks/Sparkle.framework"
 
 # Sign with a stable identity so macOS permissions survive rebuilds.
-# Override with SIGN_IDENTITY="Developer ID Application: …" for public releases.
+# release.sh sets SIGN_IDENTITY to the Developer ID certificate for public releases.
 IDENTITY="${SIGN_IDENTITY:-Hams Local Signing}"
 if ! security find-identity -p codesigning | grep -q "\"$IDENTITY\""; then
     echo "warning: signing identity '$IDENTITY' not found, using ad-hoc signing (permissions reset on every build)"
     IDENTITY="-"
 fi
-OPTS=(--force --sign "$IDENTITY" --options runtime --timestamp=none)
+ENTITLEMENTS="Resources/Hams.entitlements"
+STAMP="--timestamp=none"
+if [[ "$IDENTITY" == "Developer ID Application"* ]]; then
+    STAMP="--timestamp"   # Apple only notarizes signatures with a secure timestamp
+    # Hams and Sparkle share a Team ID here, so the local-build exception isn't needed.
+    ENTITLEMENTS="build/release.entitlements"
+    cp Resources/Hams.entitlements "$ENTITLEMENTS"
+    /usr/libexec/PlistBuddy -c "Delete :com.apple.security.cs.disable-library-validation" "$ENTITLEMENTS"
+fi
+OPTS=(--force --sign "$IDENTITY" --options runtime "$STAMP")
 FW="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
 for item in "$FW/XPCServices/Installer.xpc" "$FW/XPCServices/Downloader.xpc" "$FW/Autoupdate" "$FW/Updater.app"; do
     [ -e "$item" ] && codesign "${OPTS[@]}" "$item" >/dev/null
 done
 codesign "${OPTS[@]}" "$APP/Contents/Frameworks/Sparkle.framework" >/dev/null
-codesign "${OPTS[@]}" --entitlements Resources/Hams.entitlements "$APP" >/dev/null
+codesign "${OPTS[@]}" --entitlements "$ENTITLEMENTS" "$APP" >/dev/null
 
 echo "Built $APP (signed with: $IDENTITY)"
 
