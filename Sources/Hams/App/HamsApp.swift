@@ -97,6 +97,7 @@ struct MenuBarIcon: View {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
+            Permissions.clearOldScreenPermission()
             HamsController.shared.boot()
             SetupStatus.shared.refresh()
             Notifier.shared.setUp()

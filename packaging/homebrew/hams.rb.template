@@ -24,6 +24,7 @@ cask "hams" do
     "~/Library/Application Support/Hams",
     "~/Library/Caches/app.hams.mac",
     "~/Library/HTTPStorages/app.hams.mac",
+    "~/Library/LaunchAgents/app.hams.mac.login.plist",
     "~/Library/Preferences/app.hams.mac.plist",
   ]
 end

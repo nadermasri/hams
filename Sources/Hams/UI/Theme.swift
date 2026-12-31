@@ -214,6 +214,21 @@ enum Permissions {
         }
     }
 
+    /// Hams 0.2.4 and older had a different signature. macOS keeps showing their permission as
+    /// "on" but refuses it, and keeps asking. Clearing it once lets the user allow Hams again.
+    static func clearOldScreenPermission() {
+        let key = "clearedOldScreenPermission"
+        guard !Demo.isOn, !UserDefaults.standard.bool(forKey: key), let id = Bundle.main.bundleIdentifier else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        guard !screenGranted else { return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        p.arguments = ["reset", "ScreenCapture", id]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        try? p.run()
+    }
+
     static func requestMic() async -> Bool { await AVCaptureDevice.requestAccess(for: .audio) }
 
     /// Shows the macOS prompt the first time; afterwards opens System Settings.

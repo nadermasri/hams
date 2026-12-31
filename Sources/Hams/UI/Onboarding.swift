@@ -1,5 +1,4 @@
 import SwiftUI
-import ServiceManagement
 
 /// The welcome guide shown the first time Hams opens (and from Help › Welcome Guide).
 @MainActor
@@ -58,7 +57,9 @@ final class SetupStatus {
     var aiReady: Bool { if case .ok = ai { true } else { false } }
     var hasCLI: Bool { claudePath != nil || codexPath != nil }
 
-    func refresh() {
+    /// `probe` also tests call audio for real, which can make macOS ask for permission,
+    /// so only pass it when the user asked for a check.
+    func refresh(probe: Bool = false) {
         let s = AppSettings.shared
         let claude = s.claudePath, codex = s.codexPath
         if !findingCLIs { findingCLIs = true; Task {
@@ -73,7 +74,7 @@ final class SetupStatus {
         mic = Permissions.micGranted
         micDenied = Permissions.micDenied
         if !screen { screen = Permissions.screenGranted }
-        if !screen && !probing {
+        if probe && !screen && !probing {
             probing = true
             Task { screen = await Permissions.probeScreen(); probing = false }
         }
@@ -142,7 +143,8 @@ struct OnboardingView: View {
     @Bindable private var settings = AppSettings.shared
     @State private var step = 0
     @State private var forward = true
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var launchAtLogin = LoginItem.isOn
+    @State private var loginError = ""
     private let steps = 5
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
@@ -280,22 +282,26 @@ struct OnboardingView: View {
                 if !status.screen { Button("Allow") { Permissions.requestScreen() } }
             }
             if !status.screen {
-                Text("After allowing, macOS may ask you to quit and reopen Hams.")
+                Text("After turning Hams on, quit and reopen it. macOS may offer to do that for you.")
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.45)).padding(.leading, 50)
             }
             HStack(spacing: 14) {
                 RowIcon(icon: "power")
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Open at login").font(.system(size: 13, weight: .semibold))
-                    Text("So Hams can offer to take notes when a call starts.")
+                    Text(loginError.isEmpty ? "So Hams can offer to take notes when a call starts." : loginError)
                         .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
                 }
                 Spacer()
                 Toggle("", isOn: $launchAtLogin)
                     .toggleStyle(.switch).labelsHidden()
                     .onChange(of: launchAtLogin) { _, on in
-                        if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
-                        launchAtLogin = SMAppService.mainApp.status == .enabled
+                        guard on != LoginItem.isOn else { return }
+                        do { try LoginItem.set(on); loginError = "" } catch { loginError = error.localizedDescription }
+                        launchAtLogin = LoginItem.isOn
+                        if on && !launchAtLogin && loginError.isEmpty {
+                            loginError = "Turn on Hams in System Settings › General › Login Items."
+                        }
                     }
             }
         }

@@ -107,6 +107,7 @@ struct ProfileSettingsTab: View {
 
 struct GeneralSettingsTab: View {
     @Bindable var s = AppSettings.shared
+    @State private var openAtLogin = LoginItem.isOn
 
     var body: some View {
         Form {
@@ -145,6 +146,11 @@ struct GeneralSettingsTab: View {
                     ForEach([5, 10, 15, 30, 60], id: \.self) { Text("After \($0) minutes").tag($0) }
                     Text("Never").tag(0)
                 }
+                Toggle("Open Hams at login", isOn: $openAtLogin)
+                    .onChange(of: openAtLogin) { _, on in
+                        try? LoginItem.set(on)
+                        openAtLogin = LoginItem.isOn
+                    }
                 Toggle("Show Hams in the Dock", isOn: $s.showInDock)
                 Toggle("Notify me when notes are ready", isOn: $s.notifyWhenReady)
                 Text("Tip: use headphones on calls so your mic doesn't also pick up the other side.")

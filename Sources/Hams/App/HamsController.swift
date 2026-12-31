@@ -277,6 +277,7 @@ final class HamsController {
                         let meter = LevelTracker { v in Task { @MainActor in HamsController.shared.systemLevel = v } }
                         try await s.start { buffer in t.append(buffer); meter.process(buffer) }
                         themTranscriber = t; system = s
+                        SetupStatus.shared.screen = true   // it works, whatever macOS reports
                     } catch {
                         await t.stop()
                         // Keep going with the mic if we have it; call audio is optional.

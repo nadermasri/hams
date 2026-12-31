@@ -121,7 +121,7 @@ struct HomeView: View {
                 Button("Open the welcome guide") { OnboardingWindowController.shared.show() }
                     .buttonStyle(.link)
                 Spacer()
-                Button("Re-check") { status.refresh() }.buttonStyle(.link)
+                Button("Re-check") { status.refresh(probe: true) }.buttonStyle(.link)
             }
             .font(.caption)
         }
